@@ -16,6 +16,10 @@ they're stored on the device and play with no connection, including from the loc
 - **Lock screen & Control Center**: title, artist, artwork, play/pause, previous/next and
   scrubbing via the Media Session API. AirPlay on Safari.
 - **Playlists**: create, rename, reorder, remove songs, delete.
+- **Import from Spotify**: Playlists → Import from Spotify… takes a CSV from exportify.app
+  (or any CSV with title/artist columns, or a text file of “Artist - Title” lines). Songs you
+  have are matched by title + artist; missing ones wait in the playlist and slot into their
+  original position automatically when you import them later.
 - **Mac**: sidebar layout, volume slider, keyboard shortcuts (Space, ←/→ seek, ⌘←/⌘→ skip, ⌘F).
 - **Offline**: the whole app is precached by a service worker; updates install only when you tap
   **Reload**, so an update never interrupts a song.

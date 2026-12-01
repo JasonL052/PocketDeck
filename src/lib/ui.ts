@@ -9,6 +9,7 @@ export type TrackMenuContext =
 export type Sheet =
   | { kind: 'track'; trackId: string; context: TrackMenuContext }
   | { kind: 'addToPlaylist'; trackIds: string[] }
+  | { kind: 'spotifyHelp' }
   | {
       kind: 'prompt'
       title: string

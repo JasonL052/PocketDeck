@@ -1,7 +1,7 @@
 {
   "name": "pocketdeck",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Personal offline-first music player PWA for iPhone and Mac Safari.",
   "engines": {

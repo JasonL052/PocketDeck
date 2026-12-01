@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { PageHeader } from '../components/PageHeader'
 import { TrackList } from '../components/TrackList'
 import {
+  clearWanted,
   createPlaylist,
   deletePlaylist,
   movePlaylistItem,
@@ -17,7 +18,7 @@ import {
 } from '../lib/library'
 import { href, navigate } from '../lib/router'
 import { formatDuration, plural } from '../lib/text'
-import { confirmAction, promptText, showToast } from '../lib/ui'
+import { confirmAction, openSheet, promptText, showToast } from '../lib/ui'
 
 export async function newPlaylistFlow(go = true) {
   const name = await promptText({ title: 'New Playlist', placeholder: 'Playlist name', confirmLabel: 'Create' })
@@ -68,9 +69,22 @@ export function PlaylistsView() {
           </span>
           <span className="text-[16px] font-medium text-accent">New Playlist…</span>
         </button>
+        <button
+          type="button"
+          onClick={() => openSheet({ kind: 'spotifyHelp' })}
+          className="flex h-18 w-full items-center gap-3 px-4 text-left hover:bg-surface-2/60 md:px-8"
+        >
+          <span className="grid size-14 place-items-center rounded-lg bg-surface-2 text-accent">
+            <Icon name="importList" size={24} />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[16px] font-medium text-accent">Import from Spotify…</span>
+            <span className="block text-[13px] text-ink-3">Recreate your playlists from an export file</span>
+          </span>
+        </button>
         {playlists.length === 0 ? (
           <EmptyState icon="playlists" title="No playlists yet">
-            Create one here, or add songs from any song’s ⋯ menu.
+            Create one here, import your Spotify playlists, or add songs from any song’s ⋯ menu.
           </EmptyState>
         ) : (
           playlists.map((p) => (
@@ -83,7 +97,10 @@ export function PlaylistsView() {
               <span className="flex min-w-0 flex-1 items-center justify-between gap-2 self-stretch border-b border-line">
                 <span className="min-w-0">
                   <span className="block truncate text-[16px]">{p.name}</span>
-                  <span className="block text-[13px] text-ink-3">{plural(p.trackIds.length, 'song')}</span>
+                  <span className="block text-[13px] text-ink-3">
+                    {plural(p.trackIds.length, 'song')}
+                    {p.wanted?.length ? ` · ${p.wanted.length} waiting` : ''}
+                  </span>
                 </span>
                 <Icon name="chevronRight" size={18} className="shrink-0 text-ink-3" />
               </span>
@@ -153,6 +170,7 @@ export function PlaylistDetailView({ id }: { id: string }) {
   }
 
   const duration = tracks.reduce((n, t) => n + (t.durationSec || 0), 0)
+  const wanted = playlist.wanted ?? []
   const context = { label: playlist.name, path: `/playlists/${playlist.id}` }
   const editButton = (
     <button
@@ -174,7 +192,9 @@ export function PlaylistDetailView({ id }: { id: string }) {
           <p className="mt-1 text-[13px] text-ink-3">
             {plural(tracks.length, 'song')}
             {tracks.length ? ` · ${formatDuration(duration)}` : ''}
+            {wanted.length ? ` · ${wanted.length} waiting` : ''}
           </p>
+          {playlist.importedFrom && <p className="mt-0.5 text-[12px] text-ink-3">Imported from {playlist.importedFrom}</p>}
           {editing ? (
             <div className="mt-4 flex justify-center gap-3 md:justify-start">
               <button
@@ -216,7 +236,9 @@ export function PlaylistDetailView({ id }: { id: string }) {
 
       {tracks.length === 0 ? (
         <p className="px-4 py-10 text-center text-[15px] text-ink-3 md:px-8">
-          Add songs from any song’s ⋯ menu → Add to Playlist.
+          {wanted.length
+            ? 'None of these songs are in your library yet. Import them and they’ll appear here automatically.'
+            : 'Add songs from any song’s ⋯ menu → Add to Playlist.'}
         </p>
       ) : editing ? (
         <div className="pb-10">
@@ -236,6 +258,58 @@ export function PlaylistDetailView({ id }: { id: string }) {
           />
         </div>
       )}
+
+      {wanted.length > 0 && <WaitingList playlistId={playlist.id} wanted={wanted} />}
     </>
+  )
+}
+
+function WaitingList({ playlistId, wanted }: { playlistId: string; wanted: NonNullable<Playlist['wanted']> }) {
+  const [open, setOpen] = useState(wanted.length <= 12)
+  return (
+    <section className="px-4 pb-12 md:px-8">
+      <div className="rounded-2xl border border-dashed border-line p-4">
+        <button type="button" onClick={() => setOpen((o) => !o)} className="flex w-full items-center justify-between gap-3 text-left">
+          <span className="flex items-center gap-2.5">
+            <Icon name="clock" size={18} className="text-ink-3" />
+            <span>
+              <span className="block text-[15px] font-semibold">Waiting for {plural(wanted.length, 'song')}</span>
+              <span className="block text-[12.5px] text-ink-3">Not in your library yet. They’re added here automatically when you import them.</span>
+            </span>
+          </span>
+          <Icon name={open ? 'chevronDown' : 'chevronRight'} size={18} className="shrink-0 text-ink-3" />
+        </button>
+        {open && (
+          <>
+            <ol className="mt-3 divide-y divide-line">
+              {wanted.map((w) => (
+                <li key={`${w.index}:${w.title}`} className="flex items-baseline gap-3 py-2 text-[14px]">
+                  <span className="w-6 shrink-0 text-right text-[12px] text-ink-3 tabular-nums">{w.index + 1}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-ink-2">{w.title}</span>
+                    <span className="block truncate text-[12.5px] text-ink-3">{[w.artist, w.album].filter(Boolean).join(' · ')}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={async () => {
+                const ok = await confirmAction({
+                  title: 'Stop waiting for these songs?',
+                  message: 'They’ll be removed from this list and won’t be added automatically later.',
+                  confirmLabel: 'Remove',
+                  destructive: true,
+                })
+                if (ok) await clearWanted(playlistId)
+              }}
+              className="mt-3 text-[13px] font-medium text-red-500"
+            >
+              Clear waiting list
+            </button>
+          </>
+        )}
+      </div>
+    </section>
   )
 }

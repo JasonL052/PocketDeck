@@ -1,4 +1,5 @@
 import * as db from './db'
+import { buildMatchIndex, matchSong, type ParsedPlaylist, type WantedSong } from './playlistImport'
 import { createStore, useStore } from './store'
 import { compareText, normalize, sortKey, uid } from './text'
 
@@ -41,6 +42,10 @@ export interface Playlist {
   trackIds: string[]
   createdAt: number
   updatedAt: number
+  /** Imported playlists: songs not in the library yet. Filled in automatically on import. */
+  wanted?: WantedSong[]
+  /** Where an imported playlist came from (file name), for display. */
+  importedFrom?: string
 }
 
 /** Albums and artists are derived from tracks in memory (cheap even for thousands). */
@@ -218,6 +223,7 @@ export function hasContentHash(hash: string) {
 export function addTracksToMemory(tracks: Track[]) {
   const s = library.get()
   commit([...s.tracks, ...tracks], s.playlists)
+  if (s.playlists.some((p) => p.wanted?.length)) void resolveWanted(tracks)
 }
 
 export async function updateTrack(id: string, patch: Partial<Track>) {
@@ -327,4 +333,110 @@ export function tracksFor(ids: string[]): Track[] {
 
 export function getAudioBlob(trackId: string): Promise<Blob | undefined> {
   return db.get<{ trackId: string; blob: Blob }>('audio', trackId).then((r) => r?.blob)
+}
+
+/* ------------------------------------------------------------------ */
+/* Imported (e.g. Spotify) playlists                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Insert a matched track where it belonged in the original playlist: right after the
+ * nearest earlier song that's already present.
+ */
+function insertAt(trackIds: string[], positions: number[], trackId: string, index: number) {
+  let at = 0
+  for (let i = 0; i < positions.length; i++) if (positions[i]! < index) at = i + 1
+  trackIds.splice(at, 0, trackId)
+  positions.splice(at, 0, index)
+}
+
+/** Match a parsed playlist against `tracks`; returns ordered ids + still-missing songs. */
+function matchPlaylist(songs: WantedSong[], tracks: Track[]) {
+  const index = buildMatchIndex(tracks)
+  const trackIds: string[] = []
+  const wanted: WantedSong[] = []
+  for (const song of songs) {
+    const t = matchSong(song, index)
+    if (t) trackIds.push(t.id)
+    else wanted.push(song)
+  }
+  return { trackIds, wanted }
+}
+
+export interface PlaylistImportResult {
+  name: string
+  id: string
+  matched: number
+  missing: number
+  replaced: boolean
+}
+
+/** Create (or replace same-named imported) playlists from parsed files. */
+export async function importParsedPlaylists(parsed: ParsedPlaylist[], fileName: string): Promise<PlaylistImportResult[]> {
+  const results: PlaylistImportResult[] = []
+  for (const pl of parsed) {
+    const s = library.get()
+    const { trackIds, wanted } = matchPlaylist(pl.songs, s.tracks)
+    const existing = s.playlists.find((p) => p.importedFrom && p.name.toLowerCase() === pl.name.toLowerCase())
+    const now = Date.now()
+    const saved = await savePlaylist({
+      id: existing?.id ?? uid(),
+      name: pl.name,
+      trackIds,
+      wanted,
+      importedFrom: fileName,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    })
+    results.push({ name: saved.name, id: saved.id, matched: trackIds.length, missing: wanted.length, replaced: !!existing })
+  }
+  return results
+}
+
+/** After new tracks arrive, move any now-available "wanted" songs into their playlists. */
+export async function resolveWanted(newTracks?: Track[]) {
+  const s = library.get()
+  const pool = newTracks ?? s.tracks
+  if (!pool.length) return
+  const index = buildMatchIndex(pool)
+  for (const p of s.playlists) {
+    if (!p.wanted?.length) continue
+    // Reconstruct original positions of present tracks so inserts land in order.
+    const trackIds = [...p.trackIds]
+    const positions = approximatePositions(p)
+    const stillWanted: WantedSong[] = []
+    let changed = false
+    for (const w of p.wanted) {
+      const t = matchSong(w, index)
+      if (t) {
+        insertAt(trackIds, positions, t.id, w.index)
+        changed = true
+      } else stillWanted.push(w)
+    }
+    if (changed) {
+      const cur = library.get().playlists.find((x) => x.id === p.id)
+      if (cur) await savePlaylist({ ...cur, trackIds, wanted: stillWanted, updatedAt: Date.now() })
+    }
+  }
+}
+
+/**
+ * Original-index estimate for each present track: the gaps left by wanted songs tell us
+ * where present songs sat. (Exact unless the user reordered the playlist by hand, in which
+ * case new songs still land in a sensible place.)
+ */
+function approximatePositions(p: Playlist): number[] {
+  const missing = new Set((p.wanted ?? []).map((w) => w.index))
+  const out: number[] = []
+  let idx = 0
+  for (let i = 0; i < p.trackIds.length; i++) {
+    while (missing.has(idx)) idx++
+    out.push(idx++)
+  }
+  return out
+}
+
+export async function clearWanted(id: string) {
+  const p = getPlaylist(id)
+  await savePlaylist({ ...p, wanted: [], updatedAt: Date.now() })
 }

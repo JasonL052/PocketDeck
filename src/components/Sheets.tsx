@@ -15,6 +15,7 @@ import { useStore } from '../lib/store'
 import { plural } from '../lib/text'
 import { closeNowPlaying, closeSheet, confirmAction, openSheet, promptText, showToast, ui, type Sheet } from '../lib/ui'
 import { Artwork } from './Artwork'
+import { pickPlaylistFiles } from './Import'
 import { Icon, type IconName } from './Icon'
 
 /** Bottom sheet on iPhone, centered dialog on wider screens. */
@@ -232,6 +233,50 @@ function Confirm({ sheet }: { sheet: Extract<Sheet, { kind: 'confirm' }> }) {
   )
 }
 
+function SpotifyHelp() {
+  const step = (n: number, body: ReactNode) => (
+    <li className="flex gap-3">
+      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-[13px] font-semibold text-accent">{n}</span>
+      <span className="pt-0.5">{body}</span>
+    </li>
+  )
+  return (
+    <SheetFrame onClose={closeSheet} label="Import playlists from Spotify">
+      <div className="p-5">
+        <p className="font-display text-lg font-semibold">Import from Spotify</p>
+        <p className="mt-1 text-[14px] leading-relaxed text-ink-2">
+          Bring over your Spotify playlists. Songs you already have are added right away; the rest wait in the
+          playlist and fill in automatically when you import those files.
+        </p>
+        <ol className="mt-4 space-y-3 text-[14.5px] leading-snug">
+          {step(1, <>Open <b>exportify.app</b> (a free third-party tool) in Safari and log in with Spotify.</>)}
+          {step(2, <>Tap <b>Export</b> next to each playlist you want. Each saves a <b>.csv</b> file to Downloads.</>)}
+          {step(3, <>Come back here, tap <b>Choose Files</b>, and pick one or more of those .csv files.</>)}
+        </ol>
+        <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">
+          Also works with a plain text file listing one song per line as “Artist - Title”. Importing a playlist
+          again updates it.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={closeSheet} className="rounded-xl px-4 py-2.5 text-[15px] text-ink-2">
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              pickPlaylistFiles()
+              closeSheet()
+            }}
+            className="rounded-xl bg-accent px-4 py-2.5 text-[15px] font-semibold text-accent-ink"
+          >
+            Choose Files…
+          </button>
+        </div>
+      </div>
+    </SheetFrame>
+  )
+}
+
 export function SheetHost() {
   const sheet = useStore(ui, (s) => s.sheet)
   if (!sheet) return null
@@ -244,5 +289,7 @@ export function SheetHost() {
       return <Prompt key={sheet.title} sheet={sheet} />
     case 'confirm':
       return <Confirm sheet={sheet} />
+    case 'spotifyHelp':
+      return <SpotifyHelp />
   }
 }

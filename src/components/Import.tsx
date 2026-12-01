@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ACCEPT, dismissImportReport, importFiles, importState } from '../lib/importer'
+import { importPlaylistFiles, PLAYLIST_ACCEPT } from '../lib/playlistImportFlow'
 import { isIOS, isStandalone } from '../lib/platform'
 import { useStore } from '../lib/store'
 import { plural } from '../lib/text'
@@ -8,6 +9,7 @@ import { Icon } from './Icon'
 
 let fileInput: HTMLInputElement | null = null
 let folderInput: HTMLInputElement | null = null
+let playlistInput: HTMLInputElement | null = null
 let acknowledgedTab = false
 
 /** Folder import: Safari on macOS supports `webkitdirectory`; iOS does not (reliably). */
@@ -21,6 +23,10 @@ export function pickFiles() {
 }
 export function pickFolder() {
   folderInput?.click()
+}
+/** Pick exported playlist files (CSV / TXT). */
+export function pickPlaylistFiles() {
+  playlistInput?.click()
 }
 
 async function startImport(files: File[]) {
@@ -42,9 +48,11 @@ async function startImport(files: File[]) {
 export function ImportInputs() {
   const a = useRef<HTMLInputElement>(null)
   const b = useRef<HTMLInputElement>(null)
+  const c = useRef<HTMLInputElement>(null)
   useEffect(() => {
     fileInput = a.current
     folderInput = b.current
+    playlistInput = c.current
     b.current?.setAttribute('webkitdirectory', '')
   }, [])
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -56,6 +64,19 @@ export function ImportInputs() {
     <>
       <input ref={a} type="file" multiple accept={ACCEPT} className="hidden" onChange={onChange} data-testid="import-files" />
       <input ref={b} type="file" multiple className="hidden" onChange={onChange} data-testid="import-folder" />
+      <input
+        ref={c}
+        type="file"
+        multiple
+        accept={PLAYLIST_ACCEPT}
+        className="hidden"
+        data-testid="import-playlist"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          if (files.length) void importPlaylistFiles(files)
+        }}
+      />
     </>
   )
 }

@@ -39,6 +39,8 @@ const PATHS = {
   playNext: 'M3 6h12 M3 12h9 M3 18h9 M15 13v8l6-4Z',
   addQueue: 'M3 6h13 M3 12h13 M3 18h8 M18 15v6 M15 18h6',
   alert: 'M12 9v4 M12 17h.01 M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z',
+  importList: 'M12 3v11 M7.5 9.5 12 14l4.5-4.5 M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
+  clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 6v6l4 2',
   close: 'M18 6 6 18 M6 6l12 12',
 } as const
 

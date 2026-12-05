@@ -38,8 +38,8 @@ export function DropboxSettings() {
             'Connect once on each device. iPhone and Mac keep separate libraries, and each one imports from the same folder.'
           ) : (
             <>
-              Put music (and Exportify’s spotify_playlists.zip) in a Dropbox folder and every device imports it
-              automatically. One-time setup: create an app at dropbox.com/developers with “App folder” access and the
+              Put music (and Exportify’s spotify_playlists.zip) in a Dropbox folder and import it on any device
+              with one tap. One-time setup: create an app at dropbox.com/developers with “App folder” access and the
               files.content.read permission, add the redirect address above, then paste its App key here.
             </>
           )
@@ -61,15 +61,17 @@ export function DropboxSettings() {
   return (
     <Section
       title="Dropbox Folder"
-      footer="New songs and playlist exports in your Dropbox app folder are imported when PocketDeck opens and every 15 minutes while it’s open. PocketDeck never changes or deletes anything in Dropbox."
+      footer="Tap Check Now to import new songs and playlist exports from your Dropbox app folder. Songs already on this device are skipped. PocketDeck never changes or deletes anything in Dropbox."
     >
       <Row
         label="Status"
         value={
           checking
-            ? progress
+            ? progress && progress.done < progress.total
               ? `Downloading ${progress.done + 1} of ${progress.total}…`
-              : 'Checking…'
+              : progress
+                ? 'Finishing import…'
+                : 'Checking…'
             : (lastResult ?? 'Connected')
         }
         tone={error ? 'warn' : 'ok'}

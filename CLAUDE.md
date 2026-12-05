@@ -66,9 +66,10 @@ src/lib/
   playlistImportFlow.ts  UI glue for playlist import; accepts Exportify "Export All" zip
                       (Exportify zips are uncompressed; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
   zip.ts              minimal ZIP reader (stored + deflate via DecompressionStream)
-  dropbox.ts          Dropbox app-folder auto-import: PKCE sign-in from the PWA (offline refresh
-                      token, no backend), lists folder on open + every 15 min, downloads unseen
-                      audio one at a time → importFiles; .csv/.zip → quiet playlist import.
+  dropbox.ts          Dropbox app-folder import: PKCE sign-in from the PWA (offline refresh
+                      token, no backend). Only on "Check Now" (owner's choice: no auto checks):
+                      3 parallel downloads feed one importer run (≤4 waiting, bounds memory);
+                      then .csv/.zip → quiet playlist import.
                       `dropbox.seen` (file id → rev) in `kv`; same name+size already local = no download
   artwork.ts          192/640 px JPEG resize; LRU object-URL cache (useArtUrl)
   player.ts           audio engine (see invariants below)

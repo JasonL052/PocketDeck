@@ -4,9 +4,10 @@
  * once. The Dropbox app uses "App folder" access, so PocketDeck only ever sees
  * Dropbox/Apps/<app name>/.
  *
- * On open (and every 15 min while visible) the folder is listed; audio files not imported yet
- * are downloaded one at a time and fed to the normal importer (tags, art, de-dup), and playlist
- * exports (.csv/.zip, e.g. Exportify's spotify_playlists.zip) are imported quietly.
+ * Only when the user taps "Check Now": the folder is listed; audio files not imported yet are
+ * downloaded (3 at a time) and fed to the normal importer (tags, art, de-dup) as they arrive, so
+ * downloading and importing overlap; then playlist exports (.csv/.zip, e.g. Exportify's
+ * spotify_playlists.zip) are imported quietly.
  * `dropbox.seen` (file id → rev) avoids downloading the same file twice; files already in the
  * library (same name + size) are marked seen without downloading.
  */
@@ -23,7 +24,10 @@ const AUTH_URL = 'https://www.dropbox.com/oauth2/authorize'
 const TOKEN_URL = 'https://api.dropboxapi.com/oauth2/token'
 const API = 'https://api.dropboxapi.com/2'
 const CONTENT = 'https://content.dropboxapi.com/2'
-const CHECK_EVERY_MS = 15 * 60 * 1000
+/** Downloads running at once. */
+const CONCURRENCY = 3
+/** Downloaded files allowed to wait in the importer queue (bounds memory on iPhone). */
+const MAX_WAITING = 4
 
 const K = {
   appKey: 'dropbox.appKey',
@@ -165,7 +169,7 @@ async function handleRedirect(): Promise<boolean> {
       redirect_uri: redirectUri(),
     })
     dropbox.set({ connected: true, error: null })
-    showToast('Dropbox connected. Checking your folder…', 3500)
+    showToast('Dropbox connected. Tap Check Now to import your folder.', 3500)
   } catch (e) {
     showToast(e instanceof Error ? e.message : 'Dropbox sign-in failed', 4000)
   }
@@ -269,12 +273,19 @@ const ext = (name: string) => name.toLowerCase().split('.').pop() ?? ''
 const isAudioName = (name: string) => SUPPORTED_EXTENSIONS.includes(ext(name))
 const isPlaylistName = (name: string) => ['csv', 'tsv', 'zip'].includes(ext(name)) && !/^saved_albums/i.test(name)
 
-/** Resolve once the importer has finished everything queued so far. */
-function importerIdle(): Promise<void> {
-  if (!importState.get().active) return Promise.resolve()
+/** Files queued in the importer but not stored yet. */
+function importerWaiting(): number {
+  const s = importState.get()
+  return s.active ? s.total - s.done : 0
+}
+
+/** Resolve once fewer than `n` files are waiting in the importer (0 = fully idle). */
+function importerBelow(n: number): Promise<void> {
+  const ok = () => (n === 0 ? !importState.get().active : importerWaiting() < n)
+  if (ok()) return Promise.resolve()
   return new Promise((resolve) => {
     const off = importState.subscribe(() => {
-      if (!importState.get().active) {
+      if (ok()) {
         off()
         resolve()
       }
@@ -314,25 +325,40 @@ export async function checkDropbox(): Promise<string> {
     for (const f of alreadyHave) seen[f.id] = f.rev ?? ''
     if (alreadyHave.length) await kvSet(K.seen, seen)
 
-    let songs = 0
     let failed = 0
+    const tracksBefore = library.get().tracks.length
+    // The importer starts a fresh run (and clears its issue list) whenever it goes idle, so
+    // collect file names it couldn't store while we're feeding it.
+    const importIssues = new Set<string>()
+    const offIssues = importState.subscribe(() => importState.get().issues.forEach((i) => importIssues.add(i.name)))
+    const handed: DropboxFile[] = []
     dropbox.set({ progress: audio.length ? { done: 0, total: audio.length } : null })
-    for (const f of audio) {
-      try {
-        const file = await download(f)
-        // Each file is its own importer run unless a manual import is already going.
-        const before = importState.get().active ? importState.get().added : 0
-        importFiles([file])
-        await importerIdle()
-        if (importState.get().added > before) songs++
-        seen[f.id] = f.rev ?? ''
-        await kvSet(K.seen, seen)
-      } catch (e) {
-        failed++
-        console.warn('[dropbox] download failed', f.name, e)
+    let nextIdx = 0
+    const worker = async () => {
+      while (nextIdx < audio.length) {
+        const f = audio[nextIdx++]!
+        await importerBelow(MAX_WAITING)
+        try {
+          importFiles([await download(f)])
+          handed.push(f)
+        } catch (e) {
+          failed++
+          console.warn('[dropbox] download failed', f.name, e)
+        }
+        dropbox.set((x) => ({ progress: x.progress && { ...x.progress, done: x.progress.done + 1 } }))
       }
-      dropbox.set((x) => ({ progress: x.progress && { ...x.progress, done: x.progress.done + 1 } }))
     }
+    try {
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, audio.length) }, worker))
+      await importerBelow(0)
+    } finally {
+      offIssues()
+    }
+    // Remember files once (not per file); unfinished ones are found by name + size next time.
+    for (const f of handed) if (!importIssues.has(f.name)) seen[f.id] = f.rev ?? ''
+    failed += handed.filter((f) => importIssues.has(f.name)).length
+    if (handed.length) await kvSet(K.seen, seen)
+    const songs = Math.max(0, library.get().tracks.length - tracksBefore)
 
     let lists = 0
     for (const f of playlists) {
@@ -351,7 +377,7 @@ export async function checkDropbox(): Promise<string> {
     const parts: string[] = []
     if (songs) parts.push(`${plural(songs, 'new song')}`)
     if (lists) parts.push(`${plural(lists, 'playlist')} updated`)
-    if (failed) parts.push(`${failed} couldn’t be downloaded`)
+    if (failed) parts.push(`${failed} couldn’t be imported`)
     const result = parts.length ? parts.join(' · ') : 'Up to date'
     dropbox.set({ lastCheck: now, lastResult: result })
     return result
@@ -363,19 +389,7 @@ export async function checkDropbox(): Promise<string> {
   }
 }
 
-async function autoCheck() {
-  const s = dropbox.get()
-  if (!s.connected || s.checking || !navigator.onLine || document.visibilityState !== 'visible') return
-  if (s.lastCheck && Date.now() - s.lastCheck < CHECK_EVERY_MS) return
-  try {
-    const result = await checkDropbox()
-    if (result !== 'Up to date') showToast(`Dropbox: ${result}`, 3500)
-  } catch (e) {
-    console.warn('[dropbox] check failed', e)
-  }
-}
-
-/** Load settings, finish a sign-in redirect, then check the folder now and every 15 minutes. */
+/** Load settings and finish a sign-in redirect. Checking only happens on "Check Now". */
 export async function initDropbox() {
   const [appKey, auth, lastCheck] = await Promise.all([
     kvGet<string>(K.appKey),
@@ -383,10 +397,5 @@ export async function initDropbox() {
     kvGet<number>(K.lastCheck),
   ])
   dropbox.set({ ready: true, appKey: appKey ?? '', connected: !!auth?.refreshToken, lastCheck: lastCheck ?? null })
-  const fromRedirect = await handleRedirect()
-  if (fromRedirect && dropbox.get().connected) dropbox.set({ lastCheck: null }) // check right away
-  void autoCheck()
-  setInterval(() => void autoCheck(), 60_000)
-  document.addEventListener('visibilitychange', () => void autoCheck())
-  window.addEventListener('online', () => void autoCheck())
+  await handleRedirect()
 }

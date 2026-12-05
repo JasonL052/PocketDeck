@@ -24,6 +24,8 @@ export interface WantedSong {
 export interface ParsedPlaylist {
   name: string
   songs: WantedSong[]
+  /** Set when the playlist comes from a Spotify sync. */
+  spotifyId?: string
 }
 
 /* ------------------------------------------------------------------ */

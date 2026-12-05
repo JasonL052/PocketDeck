@@ -64,7 +64,7 @@ src/lib/
   playlistImport.ts   Exportify/CSV/TXT parsing + title/artist matching (titleKey strips
                       feat./remaster suffixes; same title + different artist = no match)
   playlistImportFlow.ts  UI glue for playlist import; accepts Exportify "Export All" zip
-                      (stored, unsorted; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
+                      (Exportify zips are uncompressed; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
   zip.ts              minimal ZIP reader (stored + deflate via DecompressionStream)
   artwork.ts          192/640 px JPEG resize; LRU object-URL cache (useArtUrl)
   player.ts           audio engine (see invariants below)

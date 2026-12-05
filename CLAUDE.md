@@ -15,8 +15,31 @@ npm run preview      # serve the production build (with service worker)
 npm run typecheck
 ```
 
-Deploy = push to `main`. `.github/workflows/deploy.yml` builds and publishes `dist/` to Pages.
-Never break the build on `main`: run `npm run build` before committing.
+Deploy = a new commit on `main` on GitHub. `.github/workflows/deploy.yml` builds and publishes
+`dist/` to Pages.
+
+## Workflow with the owner (important)
+
+The owner wants changes to go to GitHub automatically. After finishing a requested change:
+
+1. Run `npm run build` (typecheck + Vite build). **Only continue if it passes**; otherwise fix
+   it first. A failing build on `main` breaks the live site's deploy.
+2. `git add` the relevant files (never `node_modules/`, `dist/`, `dev-dist/`, `.DS_Store`;
+   `.gitignore` covers these) and commit with a short, plain-English message describing
+   what changed for the user (e.g. "Add sleep timer to Now Playing").
+3. `git push` to `main`. This triggers the GitHub Action that deploys to GitHub Pages.
+4. Tell the owner in one or two lines what changed, and that after ~1–2 minutes the installed
+   app will show "A new version is available" → Reload.
+
+Rules:
+- Never `git push --force`, rewrite history, or delete branches.
+- If `git pull` is needed first (remote has new commits), pull with rebase; if there are
+  conflicts, stop and explain rather than guessing.
+- If `package.json` dependencies change, commit `package-lock.json` too.
+- If the push fails for authentication, help the owner run `gh auth login` (GitHub CLI) or
+  set up credentials; don't store tokens in the repo.
+- For big or risky changes (data model / IndexedDB schema, player engine), describe the plan
+  and get a yes before implementing.
 
 ## Stack (keep it lean)
 

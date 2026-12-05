@@ -157,32 +157,68 @@ function artistTokens(s: string): string[] {
     .filter(Boolean)
 }
 
+/**
+ * Looser key: the title with any trailing subtitle removed, e.g.
+ * "不染 (電視劇《香蜜沉沉燼如霜》主題曲)" → "不染", "你的答案 - 电视剧《…》主题曲" → "你的答案",
+ * "Song [Live]" → "song". Only used as a fallback, and only when the artist also matches.
+ */
+export function baseTitleKey(title: string): string {
+  let t = title.trim()
+  for (;;) {
+    const next = t
+      .replace(/\s*[([（【][^()[\]（）【】]*[)\]）】]\s*$/u, '')
+      .replace(/\s+[-–—－]\s+.*$/u, '')
+      .trim()
+    if (next === t || !next) break
+    t = next
+  }
+  return normalize(t) || titleKey(title)
+}
+
 export interface MatchIndex {
   byTitle: Map<string, Track[]>
+  byBase: Map<string, Track[]>
+}
+
+function addTo(map: Map<string, Track[]>, key: string, t: Track) {
+  const list = map.get(key)
+  if (list) list.push(t)
+  else map.set(key, [t])
 }
 
 export function buildMatchIndex(tracks: Track[]): MatchIndex {
   const byTitle = new Map<string, Track[]>()
+  const byBase = new Map<string, Track[]>()
   for (const t of tracks) {
-    const k = titleKey(t.title)
-    const list = byTitle.get(k)
-    if (list) list.push(t)
-    else byTitle.set(k, [t])
+    addTo(byTitle, titleKey(t.title), t)
+    addTo(byBase, baseTitleKey(t.title), t)
   }
-  return { byTitle }
+  return { byTitle, byBase }
 }
 
-/** Best local track for a wanted song, or null. Title must match; artist must overlap if both known. */
+/**
+ * Best local track for a wanted song, or null. Title must match; artist must overlap if both known.
+ * Falls back to matching base titles (subtitles dropped), which additionally requires known,
+ * overlapping artists.
+ */
 export function matchSong(song: WantedSong, index: MatchIndex): Track | null {
-  const candidates = index.byTitle.get(titleKey(song.title))
+  return (
+    bestCandidate(song, index.byTitle.get(titleKey(song.title)), false) ??
+    bestCandidate(song, index.byBase.get(baseTitleKey(song.title)), true)
+  )
+}
+
+function bestCandidate(song: WantedSong, candidates: Track[] | undefined, requireArtist: boolean): Track | null {
   if (!candidates?.length) return null
   const want = artistTokens(song.artist)
+  if (requireArtist && !want.length) return null
 
   let best: Track | null = null
   let bestScore = -Infinity
   for (const t of candidates) {
     const have = artistTokens(`${t.artist}, ${t.albumArtist}`)
     let score = 0
+    if (requireArtist && !have.length) continue
     if (want.length && have.length) {
       const overlap = want.some((w) => have.some((h) => h === w || h.includes(w) || w.includes(h)))
       if (!overlap) continue // same title, different artist: not a match

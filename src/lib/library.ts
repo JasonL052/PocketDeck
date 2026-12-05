@@ -205,6 +205,9 @@ export async function loadLibrary() {
     const [tracks, playlists] = await Promise.all([db.getAll<Track>('tracks'), db.getAll<Playlist>('playlists')])
     commit(tracks, playlists)
     library.set({ loaded: true, error: null })
+    // Re-check "waiting for" songs against the whole library, so matching improvements
+    // (or songs imported before the playlist) are picked up without a new import.
+    if (playlists.some((p) => p.wanted?.length)) void resolveWanted().catch((e) => console.warn('[library] resolveWanted', e))
   } catch (e) {
     console.error('[library] load failed', e)
     library.set({ loaded: true, error: e instanceof Error ? e.message : String(e) })

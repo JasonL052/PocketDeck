@@ -10,10 +10,13 @@
  *  - At most two audio object URLs are alive (current + prefetched); old ones are revoked.
  *  - iOS 26 Home Screen apps can fail to resume an element after being reopened; a watchdog
  *    recreates the element and retries.
+ *  - Autoplay: when the last queued song starts (repeat off), ~20 more songs are appended so
+ *    the queue never ends. Appending happens on `playing`, BEFORE prefetch, so the locked-screen
+ *    synchronous `ended` swap still has a prefetched next track.
  */
 import { loadArtUrl } from './artwork'
 import { kvGet, kvSet } from './db'
-import { getAudioBlob, library, updateTrack, type Track } from './library'
+import { artistIdOf, getAudioBlob, library, updateTrack, type Track } from './library'
 import { createStore, useStore } from './store'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -37,6 +40,10 @@ interface PlayerState {
   volume: number
   context: QueueContext | null
   message: string | null
+  /** Keep playing similar songs from the library when the queue runs out. */
+  autoplay: boolean
+  /** Queue index where Autoplay-added songs begin (null = none added). */
+  autoStart: number | null
 }
 
 export const player = createStore<PlayerState>({
@@ -51,6 +58,8 @@ export const player = createStore<PlayerState>({
   volume: 1,
   context: null,
   message: null,
+  autoplay: true,
+  autoStart: null,
 })
 
 /** Position lives in its own store: it changes ~4×/s and only the scrubbers need it. */
@@ -186,6 +195,71 @@ function shuffled<T>(arr: T[]): T[] {
   return a
 }
 
+/* ------------------------------------------------------------------ */
+/* Autoplay                                                            */
+/* ------------------------------------------------------------------ */
+
+const AUTOPLAY_BATCH = 20
+const RECENT_MS = 3 * 60 * 60 * 1000
+
+/** Pick songs to continue after `queue`: same artists first, then genres, then anything. */
+export function pickAutoplay(queue: string[], tracks: Track[], n = AUTOPLAY_BATCH, now = Date.now()): string[] {
+  const byId = new Map(tracks.map((t) => [t.id, t]))
+  const seeds = queue.slice(-10).map((id) => byId.get(id)).filter((t): t is Track => !!t)
+  const artists = new Set(seeds.map((t) => artistIdOf(t.artist || t.albumArtist)))
+  const genres = new Set(seeds.map((t) => t.genre?.toLowerCase()).filter(Boolean))
+  const recentQueue = new Set(queue.slice(-200))
+  const playable = tracks.filter((t) => t.playable)
+  const fresh = (t: Track) => !recentQueue.has(t.id) && !(t.lastPlayedAt && now - t.lastPlayedAt < RECENT_MS)
+  const score = (t: Track) =>
+    (artists.has(artistIdOf(t.artist || t.albumArtist)) ? 2 : 0) + (t.genre && genres.has(t.genre.toLowerCase()) ? 1 : 0)
+  const pool = playable.filter(fresh)
+  if (pool.length) {
+    return pool
+      .map((t) => ({ id: t.id, s: score(t) + Math.random() * 1.5 }))
+      .sort((a, b) => b.s - a.s)
+      .slice(0, n)
+      .map((x) => x.id)
+  }
+  // Everything was heard recently (small library): replay the least recently heard songs,
+  // never the ones that just played.
+  const justPlayed = new Set(queue.slice(-Math.min(3, Math.max(1, playable.length - 1))))
+  const order = new Map(queue.map((id, i) => [id, i]))
+  return playable
+    .filter((t) => !justPlayed.has(t.id))
+    .sort((a, b) => (order.get(a.id) ?? -1) - (order.get(b.id) ?? -1))
+    .slice(0, n)
+    .map((t) => t.id)
+}
+
+/** Append more songs if Autoplay is on and the current song is the last one. */
+function ensureAutoplay(): boolean {
+  const s = player.get()
+  if (!s.autoplay || s.repeat !== 'off' || s.index < 0 || s.index < s.queue.length - 1) return false
+  const ids = pickAutoplay(s.queue, library.get().tracks)
+  if (!ids.length) return false
+  player.set({
+    queue: [...s.queue, ...ids],
+    original: s.original ? [...s.original, ...ids] : null,
+    autoStart: s.autoStart ?? s.queue.length,
+  })
+  persistSoon()
+  return true
+}
+
+export function setAutoplay(on: boolean) {
+  player.set({ autoplay: on })
+  void kvSet('autoplay', on).catch(() => {})
+  if (on && ensureAutoplay()) void schedulePrefetch()
+}
+
+/** New autoStart after removing queue positions (sorted ascending). */
+function shiftAutoStart(autoStart: number | null, removed: number[], newLength: number): number | null {
+  if (autoStart == null) return null
+  const a = autoStart - removed.filter((i) => i < autoStart).length
+  return a >= newLength ? null : a
+}
+
 async function schedulePrefetch() {
   const ni = nextIndex()
   const id = ni >= 0 ? player.get().queue[ni] : undefined
@@ -281,6 +355,7 @@ function onPlaying() {
   player.set({ status: 'playing' })
   setPlaybackState('playing')
   syncPositionState()
+  ensureAutoplay()
   void schedulePrefetch()
 }
 
@@ -330,7 +405,8 @@ function onEnded() {
     void tryPlay()
     return
   }
-  const ni = nextIndex()
+  let ni = nextIndex()
+  if (ni < 0 && ensureAutoplay()) ni = nextIndex()
   if (ni < 0) {
     // End of queue: stop at the start of the last track.
     player.set({ status: 'paused' })
@@ -339,7 +415,7 @@ function onEnded() {
     setPlaybackState('paused')
     return
   }
-  const nextId = queue[ni]!
+  const nextId = (ni < queue.length ? queue : player.get().queue)[ni]!
   if (prefetched?.id === nextId) {
     // Synchronous swap: the reliable path while the screen is locked.
     const url = prefetched.url
@@ -445,6 +521,7 @@ interface SavedSession {
   shuffle: boolean
   repeat: RepeatMode
   context: QueueContext | null
+  autoStart?: number | null
 }
 
 async function persistNow() {
@@ -458,6 +535,7 @@ async function persistNow() {
     shuffle: s.shuffle,
     repeat: s.repeat,
     context: s.context,
+    autoStart: s.autoStart,
   }
   await kvSet('session', session).catch(() => {})
 }
@@ -472,6 +550,8 @@ function persistSoon() {
 export async function initPlayer() {
   element()
   registerMediaSession()
+  const autoplay = await kvGet<boolean>('autoplay').catch(() => undefined)
+  if (autoplay != null) player.set({ autoplay })
   const vol = await kvGet<number>('volume').catch(() => undefined)
   if (vol != null) {
     player.set({ volume: vol })
@@ -482,6 +562,7 @@ export async function initPlayer() {
   if (s?.queue?.length) {
     const known = library.get().byId
     const queue = s.queue.filter((id) => known.has(id))
+    const missingAt = s.queue.flatMap((id, i) => (known.has(id) ? [] : [i]))
     const currentId = s.queue[s.index]
     const index = currentId ? queue.indexOf(currentId) : -1
     if (queue.length && index >= 0) {
@@ -494,6 +575,7 @@ export async function initPlayer() {
         shuffle: s.shuffle,
         repeat: s.repeat,
         context: s.context,
+        autoStart: shiftAutoStart(s.autoStart ?? null, missingAt, queue.length),
         duration: known.get(queue[index]!)?.durationSec ?? 0,
       })
       playhead.set({ position: s.position || 0 })
@@ -526,7 +608,7 @@ export function playTracks(ids: string[], start = 0, opts: { shuffle?: boolean; 
     queue = [first, ...shuffled(ids.filter((_, i) => i !== ids.indexOf(first)))]
     index = 0
   }
-  player.set({ queue, original: shuffle ? ids : null, shuffle, index, context: opts.context ?? null })
+  player.set({ queue, original: shuffle ? ids : null, shuffle, index, context: opts.context ?? null, autoStart: null })
   void loadIndex(index, { autoplay: true })
 }
 
@@ -558,7 +640,8 @@ export function togglePlay() {
 
 export function next() {
   unlock()
-  const ni = nextIndex()
+  let ni = nextIndex()
+  if (ni < 0 && ensureAutoplay()) ni = nextIndex()
   if (ni >= 0) void loadIndex(ni, { autoplay: true })
   else if (player.get().queue.length) {
     // At the end with repeat off: go to the start of the last track, paused.
@@ -601,10 +684,10 @@ export function setShuffle(on: boolean) {
   if (on) {
     const rest = s.queue.filter((_, i) => i !== s.index)
     const queue = s.currentId ? [s.currentId, ...shuffled(rest)] : shuffled(s.queue)
-    player.set({ shuffle: true, original: s.queue, queue, index: s.currentId ? 0 : -1 })
+    player.set({ shuffle: true, original: s.queue, queue, index: s.currentId ? 0 : -1, autoStart: null })
   } else {
     const queue = s.original ?? s.queue
-    player.set({ shuffle: false, original: null, queue, index: s.currentId ? queue.indexOf(s.currentId) : -1 })
+    player.set({ shuffle: false, original: null, queue, index: s.currentId ? queue.indexOf(s.currentId) : -1, autoStart: null })
   }
   void schedulePrefetch()
   persistSoon()
@@ -614,6 +697,7 @@ export function cycleRepeat() {
   const order: RepeatMode[] = ['off', 'all', 'one']
   const r = player.get().repeat
   player.set({ repeat: order[(order.indexOf(r) + 1) % order.length]! })
+  ensureAutoplay()
   void schedulePrefetch()
   persistSoon()
 }
@@ -623,7 +707,8 @@ export function playNext(ids: string[]) {
   if (s.index < 0) return playTracks(ids, 0)
   const queue = [...s.queue]
   queue.splice(s.index + 1, 0, ...ids)
-  player.set({ queue, original: s.original ? [...s.original, ...ids] : null, message: null })
+  const autoStart = s.autoStart != null && s.autoStart >= s.index + 1 ? s.autoStart + ids.length : s.autoStart
+  player.set({ queue, original: s.original ? [...s.original, ...ids] : null, message: null, autoStart })
   void schedulePrefetch()
   persistSoon()
 }
@@ -631,7 +716,14 @@ export function playNext(ids: string[]) {
 export function addToQueue(ids: string[]) {
   const s = player.get()
   if (s.index < 0) return playTracks(ids, 0)
-  player.set({ queue: [...s.queue, ...ids], original: s.original ? [...s.original, ...ids] : null })
+  if (s.autoStart != null && s.autoStart > s.index) {
+    // Your songs play before the Autoplay ones.
+    const queue = [...s.queue]
+    queue.splice(s.autoStart, 0, ...ids)
+    player.set({ queue, original: s.original ? [...s.original, ...ids] : null, autoStart: s.autoStart + ids.length })
+  } else {
+    player.set({ queue: [...s.queue, ...ids], original: s.original ? [...s.original, ...ids] : null })
+  }
   void schedulePrefetch()
   persistSoon()
 }
@@ -647,7 +739,7 @@ export function removeFromQueue(index: number) {
     if (at >= 0) o.splice(at, 1)
     return o
   })() : null
-  player.set({ queue, original, index: index < s.index ? s.index - 1 : s.index })
+  player.set({ queue, original, index: index < s.index ? s.index - 1 : s.index, autoStart: shiftAutoStart(s.autoStart, [index], queue.length) })
   void schedulePrefetch()
   persistSoon()
 }
@@ -679,12 +771,13 @@ export function forgetTracks(ids: string[]) {
   dropPrefetch()
   const queue = s.queue.filter((id) => !drop.has(id))
   const original = s.original?.filter((id) => !drop.has(id)) ?? null
+  const autoStart = shiftAutoStart(s.autoStart, s.queue.flatMap((id, i) => (drop.has(id) ? [i] : [])), queue.length)
   if (currentDropped) {
-    player.set({ queue, original, index: -1, currentId: null, status: 'idle', duration: 0 })
+    player.set({ queue, original, index: -1, currentId: null, status: 'idle', duration: 0, autoStart })
     playhead.set({ position: 0 })
     updateMediaSession(undefined)
   } else {
-    player.set({ queue, original, index: s.currentId ? queue.indexOf(s.currentId) : -1 })
+    player.set({ queue, original, index: s.currentId ? queue.indexOf(s.currentId) : -1, autoStart })
   }
   persistSoon()
 }

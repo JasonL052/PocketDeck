@@ -4,6 +4,7 @@ import { Icon } from '../components/Icon'
 import { pickFiles, pickFolder, supportsFolderPicker } from '../components/Import'
 import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
+import { DropboxSettings } from '../components/DropboxSettings'
 import { ActionRow, Row, Section } from '../components/SettingsRows'
 import { StorageMeter } from '../components/StorageMeter'
 import { clearArtCache } from '../lib/artwork'
@@ -60,6 +61,8 @@ export function SettingsView() {
           <ActionRow label="Import Music…" onClick={pickFiles} />
           {supportsFolderPicker() && <ActionRow label="Import a Folder…" onClick={pickFolder} />}
         </Section>
+
+        <DropboxSettings />
 
         {unplayable.length > 0 && (
           <Section

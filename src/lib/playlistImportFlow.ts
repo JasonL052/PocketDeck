@@ -104,9 +104,13 @@ async function readPlaylistFiles(files: File[], problems: string[]): Promise<Tex
   return out
 }
 
-/** Read exported playlist files (Exportify CSV / zip etc.), create or update playlists, report the result. */
-export async function importPlaylistFiles(files: File[]) {
-  closeSheet()
+/**
+ * Read exported playlist files (Exportify CSV / zip etc.), create or update playlists, report the
+ * result. `quiet` (background imports, e.g. from Dropbox): no navigation, no toast.
+ * Returns the number of playlists created or updated.
+ */
+export async function importPlaylistFiles(files: File[], { quiet = false }: { quiet?: boolean } = {}): Promise<number> {
+  if (!quiet) closeSheet()
   let total = 0
   let waiting = 0
   let lastId: string | null = null
@@ -133,6 +137,7 @@ export async function importPlaylistFiles(files: File[]) {
   }
 
   if (total) await markImported()
+  if (quiet) return total
   if (total === 1 && lastId) navigate(`/playlists/${lastId}`)
   else if (total > 1) navigate('/playlists')
   showToast(
@@ -141,4 +146,5 @@ export async function importPlaylistFiles(files: File[]) {
       : (summaries[total ? summaries.length - 1 : 0] ?? 'Nothing imported'),
     4000,
   )
+  return total
 }

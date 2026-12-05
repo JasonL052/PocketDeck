@@ -66,6 +66,10 @@ src/lib/
   playlistImportFlow.ts  UI glue for playlist import; accepts Exportify "Export All" zip
                       (Exportify zips are uncompressed; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
   zip.ts              minimal ZIP reader (stored + deflate via DecompressionStream)
+  dropbox.ts          Dropbox app-folder auto-import: PKCE sign-in from the PWA (offline refresh
+                      token, no backend), lists folder on open + every 15 min, downloads unseen
+                      audio one at a time → importFiles; .csv/.zip → quiet playlist import.
+                      `dropbox.seen` (file id → rev) in `kv`; same name+size already local = no download
   artwork.ts          192/640 px JPEG resize; LRU object-URL cache (useArtUrl)
   player.ts           audio engine (see invariants below)
   router.ts           hash router (#/albums/:id). Hash routing is REQUIRED (GitHub Pages + base './')
@@ -87,6 +91,9 @@ src/views/            Songs/Albums/Artists (LibraryViews), Playlists, Search, Se
     async IndexedDB reads can still start playback on iOS.
   - Next track's blob URL is prefetched; `onEnded` swaps `src` synchronously (locked-screen
     reliability). Max two audio object URLs alive; revoke old ones.
+  - Autoplay (on by default): when the LAST queued song starts and repeat is off, ~20 songs
+    (same artists/genres first, not recently heard) are appended in `onPlaying` BEFORE prefetch,
+    so the locked-screen swap still works. `autoStart` marks where they begin in the queue.
   - UI status follows real element events only (`playing`/`pause`/…), not optimistic state.
   - Media Session: register play/pause/previoustrack/nexttrack/seekto. Do NOT register
     seekbackward/seekforward (iOS would replace prev/next with ±10 s on the lock screen).

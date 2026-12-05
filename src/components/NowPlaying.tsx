@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react'
 import { useArtUrl } from '../lib/artwork'
 import { albumArtistOf, albumIdOf, artistIdOf, useLibrary } from '../lib/library'
 import { isIOS } from '../lib/platform'
-import { canPickOutput, jumpTo, pickOutput, usePlayer } from '../lib/player'
+import { canPickOutput, jumpTo, pickOutput, setAutoplay, usePlayer } from '../lib/player'
 import { navigate } from '../lib/router'
 import { useStore } from '../lib/store'
 import { closeNowPlaying, openSheet, ui } from '../lib/ui'
@@ -10,12 +10,40 @@ import { Artwork } from './Artwork'
 import { Icon } from './Icon'
 import { Scrubber, TransportButtons, useCurrentTrack, VolumeSlider } from './PlayerControls'
 
+function QueueRow({ id, qi }: { id: string; qi: number }) {
+  const t = useLibrary((s) => s.byId.get(id))
+  if (!t) return null
+  return (
+    <li className="flex items-center gap-3 py-1.5">
+      <button type="button" onClick={() => jumpTo(qi)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <Artwork artId={t.artId} className="size-10" iconSize={16} />
+        <span className="min-w-0">
+          <span className="block truncate text-[15px]">{t.title}</span>
+          <span className="block truncate text-[13px] text-ink-2">{t.artist || 'Unknown Artist'}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={`More actions for ${t.title}`}
+        onClick={() => openSheet({ kind: 'track', trackId: id, context: { kind: 'queue', index: qi } })}
+        className="grid size-9 place-items-center rounded-full text-ink-2"
+      >
+        <Icon name="more" size={18} />
+      </button>
+    </li>
+  )
+}
+
 function QueuePanel() {
   const queue = usePlayer((s) => s.queue)
   const index = usePlayer((s) => s.index)
   const context = usePlayer((s) => s.context)
-  const byId = useLibrary((s) => s.byId)
-  const upNext = queue.slice(index + 1)
+  const autoplay = usePlayer((s) => s.autoplay)
+  const repeat = usePlayer((s) => s.repeat)
+  const autoStart = usePlayer((s) => s.autoStart)
+  const split = Math.max(index + 1, autoStart ?? queue.length)
+  const upNext = queue.slice(index + 1, split)
+  const auto = queue.slice(split)
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -34,34 +62,43 @@ function QueuePanel() {
           </button>
         </p>
       )}
-      <p className="px-1 pt-3 pb-2 font-display text-lg font-semibold">Up Next</p>
-      {upNext.length === 0 && <p className="px-1 py-6 text-sm text-ink-3">Nothing else queued.</p>}
+      <div className="flex items-center justify-between gap-3 px-1 pt-3 pb-2">
+        <p className="font-display text-lg font-semibold">Up Next</p>
+        <button
+          type="button"
+          onClick={() => setAutoplay(!autoplay)}
+          aria-pressed={autoplay}
+          title="Keep playing similar songs when the queue ends"
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ${
+            autoplay ? 'bg-accent/15 text-accent' : 'bg-surface-2 text-ink-3'
+          }`}
+        >
+          <span aria-hidden className="text-[16px] leading-none">∞</span>
+          Autoplay
+        </button>
+      </div>
+      {upNext.length === 0 && !auto.length && (
+        <p className="px-1 py-6 text-sm text-ink-3">
+          {autoplay && repeat === 'off' ? 'Similar songs will be added when this one starts.' : 'Nothing else queued.'}
+        </p>
+      )}
       <ul>
-        {upNext.map((id, k) => {
-          const t = byId.get(id)
-          if (!t) return null
-          const qi = index + 1 + k
-          return (
-            <li key={`${id}:${qi}`} className="flex items-center gap-3 py-1.5">
-              <button type="button" onClick={() => jumpTo(qi)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
-                <Artwork artId={t.artId} className="size-10" iconSize={16} />
-                <span className="min-w-0">
-                  <span className="block truncate text-[15px]">{t.title}</span>
-                  <span className="block truncate text-[13px] text-ink-2">{t.artist || 'Unknown Artist'}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-label={`More actions for ${t.title}`}
-                onClick={() => openSheet({ kind: 'track', trackId: id, context: { kind: 'queue', index: qi } })}
-                className="grid size-9 place-items-center rounded-full text-ink-2"
-              >
-                <Icon name="more" size={18} />
-              </button>
-            </li>
-          )
-        })}
+        {upNext.map((id, k) => (
+          <QueueRow key={`${id}:${index + 1 + k}`} id={id} qi={index + 1 + k} />
+        ))}
       </ul>
+      {auto.length > 0 && (
+        <>
+          <p className="px-1 pt-4 pb-1 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+            Autoplay · similar songs
+          </p>
+          <ul>
+            {auto.map((id, k) => (
+              <QueueRow key={`${id}:${split + k}`} id={id} qi={split + k} />
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   )
 }

@@ -3,6 +3,7 @@ import { Artwork } from '../components/Artwork'
 import { NotFound, PlayShuffle, SettingsLink, useDocumentTitle } from '../components/Common'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
+import { pickPlaylistFiles } from '../components/Import'
 import { PageHeader } from '../components/PageHeader'
 import { TrackList } from '../components/TrackList'
 import {
@@ -16,6 +17,7 @@ import {
   type Playlist,
   type Track,
 } from '../lib/library'
+import { EXPORTIFY_URL, snoozeRefresh, useRefreshDue } from '../lib/playlistImportFlow'
 import { href, navigate } from '../lib/router'
 import { formatDuration, plural } from '../lib/text'
 import { confirmAction, openSheet, promptText, showToast } from '../lib/ui'
@@ -52,6 +54,46 @@ export function PlaylistCover({ playlist, className = '' }: { playlist: Playlist
   )
 }
 
+/** Weekly nudge to re-export from Exportify and re-import (updates playlists in place). */
+function RefreshBanner({ playlists }: { playlists: Playlist[] }) {
+  const imported = playlists.filter((p) => p.importedFrom)
+  const newest = imported.length ? Math.max(...imported.map((p) => p.createdAt)) : null
+  const due = useRefreshDue(newest)
+  if (!imported.length || !due) return null
+  return (
+    <div className="mx-4 mt-2 mb-3 rounded-xl border border-line bg-surface p-4 md:mx-8">
+      <p className="flex items-center gap-2 text-[15px] font-semibold">
+        <Icon name="refresh" size={18} className="text-accent" />
+        Time to refresh your Spotify playlists
+      </p>
+      <p className="mt-1 text-[13.5px] leading-relaxed text-ink-2">
+        On Exportify, tap <b>Export All</b>, then choose the downloaded <b>spotify_playlists.zip</b> here. Playlists update
+        in place and new songs show under “Waiting for”.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <a
+          href={EXPORTIFY_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg bg-surface-2 px-3 py-2 text-[14px] font-medium text-accent"
+        >
+          Open Exportify
+        </a>
+        <button
+          type="button"
+          onClick={pickPlaylistFiles}
+          className="rounded-lg bg-accent px-3 py-2 text-[14px] font-semibold text-accent-ink"
+        >
+          Choose File…
+        </button>
+        <button type="button" onClick={() => void snoozeRefresh()} className="px-3 py-2 text-[14px] text-ink-3">
+          Later
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function PlaylistsView() {
   useDocumentTitle('Playlists')
   const playlists = useLibrary((s) => s.playlists)
@@ -59,6 +101,7 @@ export function PlaylistsView() {
     <>
       <PageHeader title="Playlists" actions={<SettingsLink />} />
       <div className="pb-8">
+        <RefreshBanner playlists={playlists} />
         <button
           type="button"
           onClick={() => void newPlaylistFlow()}

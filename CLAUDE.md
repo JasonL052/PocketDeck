@@ -63,11 +63,9 @@ src/lib/
                       audio blob → track record. Audio written BEFORE metadata.
   playlistImport.ts   Exportify/CSV/TXT parsing + title/artist matching (titleKey strips
                       feat./remaster suffixes; same title + different artist = no match)
-  playlistImportFlow.ts  UI glue for playlist import
-  spotify.ts          read-only Spotify playlist sync: PKCE sign-in from the PWA (no backend),
-                      tokens in `kv`, weekly sync on open → importParsedPlaylists (matched by
-                      `spotifyId`). Feb 2026 API: /playlists/{id}/items, entries hold `item`;
-                      only owned/collaborative playlists are readable
+  playlistImportFlow.ts  UI glue for playlist import; accepts Exportify "Export All" zip
+                      (stored, unsorted; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
+  zip.ts              minimal ZIP reader (stored + deflate via DecompressionStream)
   artwork.ts          192/640 px JPEG resize; LRU object-URL cache (useArtUrl)
   player.ts           audio engine (see invariants below)
   router.ts           hash router (#/albums/:id). Hash routing is REQUIRED (GitHub Pages + base './')

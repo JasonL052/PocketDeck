@@ -44,10 +44,8 @@ export interface Playlist {
   updatedAt: number
   /** Imported playlists: songs not in the library yet. Filled in automatically on import. */
   wanted?: WantedSong[]
-  /** Where an imported playlist came from (file name, or "Spotify"), for display. */
+  /** Where an imported playlist came from (file name), for display. */
   importedFrom?: string
-  /** Spotify playlist id (or "liked") for playlists kept in sync with Spotify. */
-  spotifyId?: string
 }
 
 /** Albums and artists are derived from tracks in memory (cheap even for thousands). */
@@ -376,21 +374,13 @@ export interface PlaylistImportResult {
   replaced: boolean
 }
 
-/** Create (or replace same-named / same-Spotify-id imported) playlists from parsed files. */
+/** Create (or replace same-named imported) playlists from parsed files. */
 export async function importParsedPlaylists(parsed: ParsedPlaylist[], fileName: string): Promise<PlaylistImportResult[]> {
   const results: PlaylistImportResult[] = []
   for (const pl of parsed) {
     const s = library.get()
     const { trackIds, wanted } = matchPlaylist(pl.songs, s.tracks)
-    // Same Spotify playlist first (survives renames), else an imported playlist with the same name.
-    const existing =
-      (pl.spotifyId && s.playlists.find((p) => p.spotifyId === pl.spotifyId)) ||
-      s.playlists.find(
-        (p) =>
-          p.importedFrom &&
-          p.name.toLowerCase() === pl.name.toLowerCase() &&
-          (!pl.spotifyId || !p.spotifyId),
-      )
+    const existing = s.playlists.find((p) => p.importedFrom && p.name.toLowerCase() === pl.name.toLowerCase())
     const now = Date.now()
     const saved = await savePlaylist({
       id: existing?.id ?? uid(),
@@ -398,7 +388,6 @@ export async function importParsedPlaylists(parsed: ParsedPlaylist[], fileName: 
       trackIds,
       wanted,
       importedFrom: fileName,
-      spotifyId: pl.spotifyId ?? existing?.spotifyId,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     })

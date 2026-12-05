@@ -250,12 +250,13 @@ function SpotifyHelp() {
         </p>
         <ol className="mt-4 space-y-3 text-[14.5px] leading-snug">
           {step(1, <>Open <b>exportify.app</b> (a free third-party tool) in Safari and log in with Spotify.</>)}
-          {step(2, <>Tap <b>Export</b> next to each playlist you want. Each saves a <b>.csv</b> file to Downloads.</>)}
-          {step(3, <>Come back here, tap <b>Choose Files</b>, and pick one or more of those .csv files.</>)}
+          {step(2, <>Tap <b>Export All</b> to save every playlist in one <b>spotify_playlists.zip</b>, or <b>Export</b> next to a single playlist for a .csv.</>)}
+          {step(3, <>Come back here, tap <b>Choose Files</b>, and pick the .zip or .csv files.</>)}
         </ol>
         <p className="mt-4 text-[12.5px] leading-relaxed text-ink-3">
-          Also works with a plain text file listing one song per line as “Artist - Title”. Importing a playlist
-          again updates it.
+          Import again each week to pick up new songs: playlists update in place. Tip: save the export to an
+          iCloud Drive folder so your other devices can import the same file. Also works with a plain text file
+          listing one song per line as “Artist - Title”.
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={closeSheet} className="rounded-xl px-4 py-2.5 text-[15px] text-ink-2">

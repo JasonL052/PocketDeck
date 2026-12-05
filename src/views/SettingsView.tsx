@@ -5,7 +5,6 @@ import { pickFiles, pickFolder, supportsFolderPicker } from '../components/Impor
 import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
 import { ActionRow, Row, Section } from '../components/SettingsRows'
-import { SpotifySettings } from '../components/SpotifySettings'
 import { StorageMeter } from '../components/StorageMeter'
 import { clearArtCache } from '../lib/artwork'
 import { formatBytes, requestPersistence, useOnline, useStorageInfo } from '../lib/diagnostics'
@@ -61,8 +60,6 @@ export function SettingsView() {
           <ActionRow label="Import Music…" onClick={pickFiles} />
           {supportsFolderPicker() && <ActionRow label="Import a Folder…" onClick={pickFolder} />}
         </Section>
-
-        <SpotifySettings />
 
         {unplayable.length > 0 && (
           <Section

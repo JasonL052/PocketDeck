@@ -17,6 +17,7 @@ import {
   type Playlist,
   type Track,
 } from '../lib/library'
+import { exportPlaylists } from '../lib/playlistExport'
 import { EXPORTIFY_URL, snoozeRefresh, useRefreshDue } from '../lib/playlistImportFlow'
 import { href, navigate } from '../lib/router'
 import { formatDuration, plural } from '../lib/text'
@@ -123,6 +124,19 @@ export function PlaylistsView() {
           <span className="min-w-0">
             <span className="block text-[16px] font-medium text-accent">Import from Spotify…</span>
             <span className="block text-[13px] text-ink-3">Recreate your playlists from an export file</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={exportPlaylists}
+          className="flex h-18 w-full items-center gap-3 px-4 text-left hover:bg-surface-2/60 md:px-8"
+        >
+          <span className="grid size-14 place-items-center rounded-lg bg-surface-2 text-accent">
+            <Icon name="share" size={24} />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-[16px] font-medium text-accent">Export Playlists…</span>
+            <span className="block text-[13px] text-ink-3">Save playlists you made here, for your other devices</span>
           </span>
         </button>
         {playlists.length === 0 ? (

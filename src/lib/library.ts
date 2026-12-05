@@ -246,10 +246,10 @@ export async function deleteTracks(ids: string[]) {
   const remaining = s.tracks.filter((t) => !drop.has(t.id))
   const usedArt = new Set(remaining.map((t) => t.artId).filter(Boolean))
   const orphanArt = [...new Set(s.tracks.filter((t) => drop.has(t.id) && t.artId && !usedArt.has(t.artId)).map((t) => t.artId!))]
-  const now = Date.now()
   const changedPlaylists = s.playlists
     .filter((p) => p.trackIds.some((id) => drop.has(id)))
-    .map((p) => ({ ...p, trackIds: p.trackIds.filter((id) => !drop.has(id)), updatedAt: now }))
+    // Not an edit of the playlist itself: keep updatedAt so cross-device "newest wins" isn't skewed.
+    .map((p) => ({ ...p, trackIds: p.trackIds.filter((id) => !drop.has(id)) }))
 
   await db.withStores(['tracks', 'audio', 'artThumbs', 'artFull', 'playlists'], 'readwrite', (tx) => {
     for (const id of ids) {
@@ -372,6 +372,8 @@ export interface PlaylistImportResult {
   matched: number
   missing: number
   replaced: boolean
+  /** PocketDeck export whose playlist is already as new (or newer) here: left alone. */
+  unchanged?: boolean
 }
 
 /** Create (or replace same-named imported) playlists from parsed files. */
@@ -380,8 +382,26 @@ export async function importParsedPlaylists(parsed: ParsedPlaylist[], fileName: 
   for (const pl of parsed) {
     const s = library.get()
     const { trackIds, wanted } = matchPlaylist(pl.songs, s.tracks)
-    const existing = s.playlists.find((p) => p.importedFrom && p.name.toLowerCase() === pl.name.toLowerCase())
     const now = Date.now()
+    if (pl.id) {
+      // PocketDeck export: same playlist on every device; the newest edit wins, never older.
+      const mine = s.playlists.find((p) => p.id === pl.id)
+      if (mine && pl.updatedAt != null && mine.updatedAt >= pl.updatedAt) {
+        results.push({ name: mine.name, id: mine.id, matched: trackIds.length, missing: wanted.length, replaced: false, unchanged: true })
+        continue
+      }
+      const saved = await savePlaylist({
+        id: pl.id,
+        name: pl.name,
+        trackIds,
+        wanted,
+        createdAt: mine?.createdAt ?? now,
+        updatedAt: pl.updatedAt ?? now,
+      })
+      results.push({ name: saved.name, id: saved.id, matched: trackIds.length, missing: wanted.length, replaced: !!mine })
+      continue
+    }
+    const existing = s.playlists.find((p) => p.importedFrom && p.name.toLowerCase() === pl.name.toLowerCase())
     const saved = await savePlaylist({
       id: existing?.id ?? uid(),
       name: pl.name,
@@ -418,7 +438,8 @@ export async function resolveWanted(newTracks?: Track[]) {
     }
     if (changed) {
       const cur = library.get().playlists.find((x) => x.id === p.id)
-      if (cur) await savePlaylist({ ...cur, trackIds, wanted: stillWanted, updatedAt: Date.now() })
+      // Filling in waiting songs isn't a user edit: keep updatedAt (see importParsedPlaylists).
+      if (cur) await savePlaylist({ ...cur, trackIds, wanted: stillWanted })
     }
   }
 }
@@ -428,7 +449,7 @@ export async function resolveWanted(newTracks?: Track[]) {
  * where present songs sat. (Exact unless the user reordered the playlist by hand, in which
  * case new songs still land in a sensible place.)
  */
-function approximatePositions(p: Playlist): number[] {
+export function approximatePositions(p: Playlist): number[] {
   const missing = new Set((p.wanted ?? []).map((w) => w.index))
   const out: number[] = []
   let idx = 0

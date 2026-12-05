@@ -7,6 +7,8 @@
  *    "Track Duration (ms)". One playlist per file; name comes from the file name.
  *  - CSVs with a "Playlist name" column (e.g. TuneMyMusic): split into several playlists.
  *  - Any CSV with title + artist columns (headers matched loosely).
+ *  - PocketDeck's own export (pocketdeck_playlists.csv): "Playlist", "PocketDeck ID",
+ *    "Updated At" + song columns; grouped by ID so playlists keep their identity across devices.
  *  - Plain text: one song per line, "Artist - Title".
  */
 import { normalize } from './text'
@@ -24,6 +26,9 @@ export interface WantedSong {
 export interface ParsedPlaylist {
   name: string
   songs: WantedSong[]
+  /** PocketDeck export only: the playlist's id and last edit time on the exporting device. */
+  id?: string
+  updatedAt?: number
 }
 
 /* ------------------------------------------------------------------ */
@@ -99,14 +104,23 @@ function parseCsvPlaylists(fileName: string, text: string): ParsedPlaylist[] {
   const cAlbum = findColumn(headers, /^album name$/, /^album$/, /album(?! artist)(?! uri)/)
   const cDur = findColumn(headers, /duration.*ms/, /duration/)
   const cPlaylist = findColumn(headers, /^playlist( name)?$/, /playlist/)
+  const cId = findColumn(headers, /^pocketdeck id$/)
+  const cUpdated = findColumn(headers, /^updated at$/)
   if (cTitle < 0) return []
 
   const groups = new Map<string, WantedSong[]>()
+  const meta = new Map<string, { name: string; id?: string; updatedAt?: number }>()
   const fallbackName = nameFromFile(fileName)
   for (const r of rows.slice(1)) {
     const title = r[cTitle]?.trim()
     if (!title) continue
-    const pl = (cPlaylist >= 0 ? r[cPlaylist]?.trim() : '') || fallbackName
+    const name = (cPlaylist >= 0 ? r[cPlaylist]?.trim() : '') || fallbackName
+    const id = cId >= 0 ? r[cId]?.trim() || undefined : undefined
+    const pl = id ? `id:${id}` : name
+    if (!meta.has(pl)) {
+      const updated = cUpdated >= 0 ? Date.parse(r[cUpdated] ?? '') : NaN
+      meta.set(pl, { name, id, updatedAt: Number.isFinite(updated) ? updated : undefined })
+    }
     const list = groups.get(pl) ?? []
     const dur = cDur >= 0 ? Number(r[cDur]) : NaN
     list.push({
@@ -118,7 +132,7 @@ function parseCsvPlaylists(fileName: string, text: string): ParsedPlaylist[] {
     })
     groups.set(pl, list)
   }
-  return [...groups].map(([name, songs]) => ({ name, songs }))
+  return [...groups].map(([key, songs]) => ({ ...meta.get(key)!, songs }))
 }
 
 function parseTextPlaylist(fileName: string, text: string): ParsedPlaylist[] {

@@ -66,6 +66,10 @@ src/lib/
   playlistImportFlow.ts  UI glue for playlist import; accepts Exportify "Export All" zip
                       (Exportify zips are uncompressed; liked.csv → "Liked Songs"); weekly refresh banner state in `kv`
   zip.ts              minimal ZIP reader (stored + deflate via DecompressionStream)
+  playlistExport.ts   "Export Playlists…": PocketDeck-made playlists (no `importedFrom`) → one
+                      pocketdeck_playlists.csv with Playlist / PocketDeck ID / Updated At columns.
+                      Import matches by ID, newest `updatedAt` wins (older never overwrites), so
+                      resolveWanted/deleteTracks must NOT bump `updatedAt` (only real user edits do)
   dropbox.ts          Dropbox app-folder import: PKCE sign-in from the PWA (offline refresh
                       token, no backend). Only on "Check Now" (owner's choice: no auto checks):
                       3 parallel downloads feed one importer run (≤4 waiting, bounds memory);

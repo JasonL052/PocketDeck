@@ -112,6 +112,8 @@ async function readPlaylistFiles(files: File[], problems: string[]): Promise<Tex
 export async function importPlaylistFiles(files: File[], { quiet = false }: { quiet?: boolean } = {}): Promise<number> {
   if (!quiet) closeSheet()
   let total = 0
+  let unchanged = 0
+  let fromSpotify = false
   let waiting = 0
   let lastId: string | null = null
   const summaries: string[] = []
@@ -124,7 +126,13 @@ export async function importPlaylistFiles(files: File[], { quiet = false }: { qu
     }
     const results = await importParsedPlaylists(parsed, f.name)
     for (const r of results) {
+      if (r.unchanged) {
+        unchanged++
+        continue
+      }
       total++
+      // PocketDeck's own export (has ids) shouldn't reset the weekly Spotify reminder.
+      if (!parsed.some((p) => p.id)) fromSpotify = true
       waiting += r.missing
       lastId = r.id
       const all = r.matched + r.missing
@@ -136,14 +144,18 @@ export async function importPlaylistFiles(files: File[], { quiet = false }: { qu
     }
   }
 
-  if (total) await markImported()
+  if (fromSpotify) await markImported()
   if (quiet) return total
   if (total === 1 && lastId) navigate(`/playlists/${lastId}`)
   else if (total > 1) navigate('/playlists')
   showToast(
     total > 1
       ? `Updated ${plural(total, 'playlist')}${waiting ? ` · ${plural(waiting, 'song')} waiting` : ''}`
-      : (summaries[total ? summaries.length - 1 : 0] ?? 'Nothing imported'),
+      : total
+        ? summaries[summaries.length - 1]!
+        : unchanged
+          ? 'Playlists are already up to date'
+          : (summaries[0] ?? 'Nothing imported'),
     4000,
   )
   return total

@@ -13,6 +13,7 @@ import { AlbumDetailView, AlbumsView, ArtistDetailView, ArtistsView, SongsView }
 import { PlaylistDetailView, PlaylistsView } from './views/PlaylistViews'
 import { SearchView } from './views/SearchView'
 import { SettingsView } from './views/SettingsView'
+import { SmartPlaylistView, StatsView } from './views/SmartViews'
 
 function View({ route }: { route: Route }) {
   const id = route.params.id ?? ''
@@ -31,6 +32,10 @@ function View({ route }: { route: Route }) {
       return <PlaylistsView />
     case 'playlist':
       return <PlaylistDetailView key={id} id={id} />
+    case 'smart':
+      return <SmartPlaylistView key={route.params.kind} kind={route.params.kind ?? ''} />
+    case 'stats':
+      return <StatsView />
     case 'search':
       return <SearchView />
     case 'settings':

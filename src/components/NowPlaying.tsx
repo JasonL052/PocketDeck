@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react'
 import { useArtUrl } from '../lib/artwork'
 import { albumArtistOf, albumIdOf, primaryArtistId, useLibrary } from '../lib/library'
 import { isIOS } from '../lib/platform'
-import { canPickOutput, jumpTo, pickOutput, setAutoplay, usePlayer } from '../lib/player'
+import { canPickOutput, jumpTo, pickOutput, setAutoplay, usePlayer, useSleep } from '../lib/player'
 import { navigate } from '../lib/router'
 import { useStore } from '../lib/store'
 import { closeNowPlaying, openSheet, ui } from '../lib/ui'
@@ -109,6 +109,7 @@ export function NowPlaying() {
   const view = useStore(ui, (s) => s.nowPlayingView)
   const t = useCurrentTrack()
   const status = usePlayer((s) => s.status)
+  const sleep = useSleep()
   const bg = useArtUrl(t?.artId, 'full')
   const [dragY, setDragY] = useState(0)
   const startY = useRef<number | null>(null)
@@ -243,6 +244,15 @@ export function NowPlaying() {
           <div className="mt-5 flex items-center justify-between gap-4">
             {!isIOS() ? <VolumeSlider className="max-w-48 flex-1" /> : <span />}
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => openSheet({ kind: 'sleepTimer' })}
+                aria-label={sleep.mode === 'off' ? 'Sleep timer' : 'Sleep timer on'}
+                aria-pressed={sleep.mode !== 'off'}
+                className={`grid size-11 place-items-center rounded-full ${sleep.mode !== 'off' ? 'bg-accent/15 text-accent' : 'text-ink-2'}`}
+              >
+                <Icon name="moon" size={21} />
+              </button>
               {canPickOutput() && (
                 <button type="button" onClick={pickOutput} aria-label="AirPlay" className="grid size-11 place-items-center rounded-full text-ink-2">
                   <Icon name="airplay" size={22} />

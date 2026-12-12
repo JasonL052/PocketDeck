@@ -9,7 +9,7 @@ import {
   removeFromPlaylist,
   useLibrary,
 } from '../lib/library'
-import { addToQueue, forgetTracks, playNext, removeFromQueue } from '../lib/player'
+import { addToQueue, cancelSleep, forgetTracks, playNext, removeFromQueue, sleepAtEndOfSong, sleepIn, useSleep } from '../lib/player'
 import { navigate } from '../lib/router'
 import { useStore } from '../lib/store'
 import { plural } from '../lib/text'
@@ -233,6 +233,67 @@ function Confirm({ sheet }: { sheet: Extract<Sheet, { kind: 'confirm' }> }) {
   )
 }
 
+const SLEEP_CHOICES = [5, 10, 15, 30, 45, 60, 90]
+
+function SleepTimer() {
+  const sleep = useSleep()
+  // Re-render each second while a countdown is showing.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (sleep.mode !== 'time') return
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [sleep.mode])
+
+  const left = sleep.endsAt ? Math.max(0, Math.ceil((sleep.endsAt - now) / 1000)) : 0
+  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  const pick = (minutes: number) => {
+    sleepIn(minutes)
+    closeSheet()
+    showToast(`Sleep timer: ${minutes} min`)
+  }
+  const row = 'flex min-h-12 w-full items-center justify-between gap-3 px-5 text-left text-[16px] hover:bg-surface-2 active:bg-surface-2'
+  return (
+    <SheetFrame onClose={closeSheet} label="Sleep timer">
+      <p className="border-b border-line px-5 py-4 font-semibold">Sleep Timer</p>
+      <div className="py-1.5">
+        {sleep.mode !== 'off' && (
+          <div className="mb-1 flex items-center justify-between gap-3 border-b border-line px-5 pb-3 text-[15px]">
+            <span className="text-accent">{sleep.mode === 'time' ? `Pausing in ${clock}` : 'Pausing after this song'}</span>
+            <button
+              type="button"
+              className="rounded-lg bg-surface-2 px-3 py-1.5 text-[14px] font-semibold text-red-500"
+              onClick={() => {
+                cancelSleep()
+                closeSheet()
+                showToast('Sleep timer off')
+              }}
+            >
+              Turn Off
+            </button>
+          </div>
+        )}
+        {SLEEP_CHOICES.map((m) => (
+          <button key={m} type="button" className={row} onClick={() => pick(m)}>
+            {m === 60 ? '1 hour' : m === 90 ? '1 hour 30 minutes' : `${m} minutes`}
+          </button>
+        ))}
+        <button
+          type="button"
+          className={row}
+          onClick={() => {
+            sleepAtEndOfSong()
+            closeSheet()
+            showToast('Will pause after this song')
+          }}
+        >
+          When this song ends
+        </button>
+      </div>
+    </SheetFrame>
+  )
+}
+
 function SpotifyHelp() {
   const step = (n: number, body: ReactNode) => (
     <li className="flex gap-3">
@@ -292,5 +353,7 @@ export function SheetHost() {
       return <Confirm sheet={sheet} />
     case 'spotifyHelp':
       return <SpotifyHelp />
+    case 'sleepTimer':
+      return <SleepTimer />
   }
 }

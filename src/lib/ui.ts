@@ -10,6 +10,7 @@ export type Sheet =
   | { kind: 'track'; trackId: string; context: TrackMenuContext }
   | { kind: 'addToPlaylist'; trackIds: string[] }
   | { kind: 'spotifyHelp' }
+  | { kind: 'sleepTimer' }
   | {
       kind: 'prompt'
       title: string

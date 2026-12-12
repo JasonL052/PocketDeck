@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { pickPlaylistFiles } from '../components/Import'
 import { PageHeader } from '../components/PageHeader'
 import { TrackList } from '../components/TrackList'
+import { SmartLinks } from './SmartViews'
 import {
   clearWanted,
   createPlaylist,
@@ -103,6 +104,7 @@ export function PlaylistsView() {
       <PageHeader title="Playlists" actions={<SettingsLink />} />
       <div className="pb-8">
         <RefreshBanner playlists={playlists} />
+        <SmartLinks />
         <button
           type="button"
           onClick={() => void newPlaylistFlow()}

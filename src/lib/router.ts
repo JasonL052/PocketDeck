@@ -18,6 +18,8 @@ export type RouteName =
   | 'artist'
   | 'playlists'
   | 'playlist'
+  | 'smart'
+  | 'stats'
   | 'search'
   | 'settings'
 
@@ -35,6 +37,8 @@ const PATTERNS: Array<[pattern: string, name: RouteName]> = [
   ['/artists/:id', 'artist'],
   ['/playlists', 'playlists'],
   ['/playlists/:id', 'playlist'],
+  ['/smart/:kind', 'smart'],
+  ['/stats', 'stats'],
   ['/search', 'search'],
   ['/settings', 'settings'],
 ]
@@ -91,7 +95,7 @@ export function navigate(path: string, { replace = false } = {}) {
 
 /** Which primary tab a route belongs to (detail pages highlight their parent tab). */
 export function tabOf(name: RouteName): RouteName {
-  return name === 'album' ? 'albums' : name === 'artist' ? 'artists' : name === 'playlist' ? 'playlists' : name
+  return name === 'album' ? 'albums' : name === 'artist' ? 'artists' : name === 'playlist' || name === 'smart' || name === 'stats' ? 'playlists' : name
 }
 
 export function back(fallback: string) {

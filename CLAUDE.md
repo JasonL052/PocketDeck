@@ -75,6 +75,10 @@ src/lib/
                       3 parallel downloads feed one importer run (≤4 waiting, bounds memory);
                       then .csv/.zip → quiet playlist import.
                       `dropbox.seen` (file id → rev) in `kv`; same name+size already local = no download
+  playLog.ts          play history for Listening Stats: finished plays appended to `kv` `plays.YYYY-MM`
+                      (no IndexedDB schema change). All-time stats use Track.playCount instead
+  stats.ts            pure functions: smart playlists (Recently Added / Most / Recently / Never
+                      Played) and stats totals; collaborations count once per credited artist
   artwork.ts          192/640 px JPEG resize; LRU object-URL cache (useArtUrl)
   player.ts           audio engine (see invariants below)
   router.ts           hash router (#/albums/:id). Hash routing is REQUIRED (GitHub Pages + base './')
@@ -82,7 +86,8 @@ src/lib/
   ui.ts               sheets / prompts / confirms / toasts
 src/components/       AppShell, Sidebar, TabBar, MiniPlayer, PlayerBar, NowPlaying, Sheets,
                       Import (pickers, drag-drop, progress), VirtualList, TrackList, …
-src/views/            Songs/Albums/Artists (LibraryViews), Playlists, Search, Settings
+src/views/            Songs/Albums/Artists (LibraryViews), Playlists, SmartViews (smart playlists + stats),
+                      Search, Settings
 ```
 
 ## Invariants: don't regress these
@@ -103,6 +108,8 @@ src/views/            Songs/Albums/Artists (LibraryViews), Playlists, Search, Se
   - Media Session: register play/pause/previoustrack/nexttrack/seekto. Do NOT register
     seekbackward/seekforward (iOS would replace prev/next with ±10 s on the lock screen).
   - Watchdog recreates the element if play() resolves but nothing plays (iOS 26 reopen bug).
+  - Sleep timer (`sleep` store): 'time' uses a wall-clock deadline re-armed in 30 s slices;
+    'track' makes `onEnded` line up the next song PAUSED (loadIndex autoplay:false). Not persisted.
   - Session (queue/index/position/shuffle/repeat) persisted to `kv` every ~5 s and on pagehide.
 - iOS: `audio.volume` is ignored, so the volume slider is hidden on iOS. Inputs use font-size
   ≥16px (prevents zoom). Respect safe areas (`pt-safe`, `pb-safe`, `--sab`).

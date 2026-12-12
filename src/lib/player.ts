@@ -17,6 +17,7 @@
 import { loadArtUrl } from './artwork'
 import { kvGet, kvSet } from './db'
 import { getAudioBlob, library, primaryArtistId, updateTrack, type Track } from './library'
+import { logPlay } from './playLog'
 import { createStore, useStore } from './store'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -64,6 +65,51 @@ export const player = createStore<PlayerState>({
 
 /** Position lives in its own store: it changes ~4×/s and only the scrubbers need it. */
 export const playhead = createStore({ position: 0 })
+
+/**
+ * Sleep timer: pause after N minutes ('time', with a wall-clock deadline so a locked or
+ * suspended page still stops on time) or when the current song finishes ('track').
+ * Not persisted: it's for tonight's listening only.
+ */
+export interface SleepState {
+  mode: 'off' | 'time' | 'track'
+  endsAt: number | null
+}
+export const sleep = createStore<SleepState>({ mode: 'off', endsAt: null })
+export const useSleep = () => useStore(sleep, (s) => s)
+
+let sleepTimer: ReturnType<typeof setTimeout> | undefined
+
+export function cancelSleep() {
+  clearTimeout(sleepTimer)
+  sleepTimer = undefined
+  if (sleep.get().mode !== 'off') sleep.set({ mode: 'off', endsAt: null })
+}
+
+function sleepNow() {
+  cancelSleep()
+  pause()
+}
+
+function armSleepTimer() {
+  clearTimeout(sleepTimer)
+  const { mode, endsAt } = sleep.get()
+  if (mode !== 'time' || endsAt == null) return
+  const left = endsAt - Date.now()
+  if (left <= 0) return sleepNow()
+  // Re-arm in slices so a timer that was throttled while the page was hidden never overshoots.
+  sleepTimer = setTimeout(armSleepTimer, Math.min(left, 30_000))
+}
+
+export function sleepIn(minutes: number) {
+  sleep.set({ mode: 'time', endsAt: Date.now() + minutes * 60_000 })
+  armSleepTimer()
+}
+
+export function sleepAtEndOfSong() {
+  clearTimeout(sleepTimer)
+  sleep.set({ mode: 'track', endsAt: null })
+}
 
 export const usePlayer = <S,>(sel: (s: PlayerState) => S) => useStore(player, sel)
 export const usePosition = () => useStore(playhead, (s) => s.position)
@@ -398,7 +444,24 @@ function onEnded() {
   if (el.src === silentUrl) return
   const { currentId, repeat, queue } = player.get()
   const t = trackOf(currentId)
-  if (t) void updateTrack(t.id, { playCount: (t.playCount || 0) + 1, lastPlayedAt: Date.now() })
+  if (t) {
+    void updateTrack(t.id, { playCount: (t.playCount || 0) + 1, lastPlayedAt: Date.now() })
+    void logPlay(t.id)
+  }
+
+  if (sleep.get().mode === 'track') {
+    // "Stop after this song": line up the next song but leave it paused.
+    cancelSleep()
+    const ni = repeat === 'one' ? player.get().index : nextIndex()
+    if (ni >= 0) void loadIndex(ni, { autoplay: false })
+    else {
+      player.set({ status: 'paused' })
+      el.currentTime = 0
+      playhead.set({ position: 0 })
+      setPlaybackState('paused')
+    }
+    return
+  }
 
   if (repeat === 'one') {
     el.currentTime = 0

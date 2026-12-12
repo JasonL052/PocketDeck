@@ -42,6 +42,8 @@ const PATHS = {
   importList: 'M12 3v11 M7.5 9.5 12 14l4.5-4.5 M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
   clock: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z M12 6v6l4 2',
   close: 'M18 6 6 18 M6 6l12 12',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z',
+  chart: 'M3 3v18h18 M7 16v-5 M12 16V7 M17 16v-8',
 } as const
 
 export type IconName = keyof typeof PATHS

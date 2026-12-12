@@ -5,7 +5,7 @@ import { pickFiles, pickFolder, supportsFolderPicker } from '../components/Impor
 import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
 import { DropboxSettings } from '../components/DropboxSettings'
-import { ActionRow, Row, Section } from '../components/SettingsRows'
+import { ActionRow, Row, SegmentedRow, Section } from '../components/SettingsRows'
 import { StorageMeter } from '../components/StorageMeter'
 import { clearArtCache } from '../lib/artwork'
 import { formatBytes, requestPersistence, useOnline, useStorageInfo } from '../lib/diagnostics'
@@ -13,6 +13,7 @@ import { deleteTracks, useLibrary, wipeLibrary } from '../lib/library'
 import { isIOS, isStandalone, platformLabel } from '../lib/platform'
 import { forgetTracks, player } from '../lib/player'
 import { checkForUpdate, useSwStatus } from '../lib/sw'
+import { setTheme, useTheme } from '../lib/theme'
 import { formatDuration, plural } from '../lib/text'
 import { confirmAction, showToast } from '../lib/ui'
 
@@ -31,6 +32,7 @@ export function SettingsView() {
   const standalone = isStandalone()
   const [checking, setChecking] = useState(false)
   const [showUnplayable, setShowUnplayable] = useState(false)
+  const theme = useTheme()
 
   const stats = useMemo(() => {
     let bytes = 0
@@ -60,6 +62,19 @@ export function SettingsView() {
           {stats.formats.length > 0 && <Row label="Formats" value={stats.formats.map(([f, n]) => `${f} ${n}`).join(' · ')} />}
           <ActionRow label="Import Music…" onClick={pickFiles} />
           {supportsFolderPicker() && <ActionRow label="Import a Folder…" onClick={pickFolder} />}
+        </Section>
+
+        <Section title="Appearance" footer="Auto follows your device’s Light or Dark setting.">
+          <SegmentedRow
+            label="Theme"
+            value={theme}
+            onChange={setTheme}
+            options={[
+              { value: 'auto', label: 'Auto' },
+              { value: 'light', label: 'Light' },
+              { value: 'dark', label: 'Dark' },
+            ]}
+          />
         </Section>
 
         <DropboxSettings />

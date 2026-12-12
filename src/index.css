@@ -40,8 +40,10 @@
   --sar: env(safe-area-inset-right, 0px);
 }
 
+/* Dark follows the device unless the user forces a theme (data-theme on <html>, see lib/theme.ts). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
     --pd-bg: #0f1115;
     --pd-surface: #171a21;
     --pd-surface-2: #222631;
@@ -52,6 +54,23 @@
     --pd-accent: #8b7cff;
     --pd-accent-ink: #0f0b2a;
   }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --pd-bg: #0f1115;
+  --pd-surface: #171a21;
+  --pd-surface-2: #222631;
+  --pd-line: rgb(230 235 255 / 0.08);
+  --pd-ink: #eef0f6;
+  --pd-ink-2: #a6abbb;
+  --pd-ink-3: #6c7285;
+  --pd-accent: #8b7cff;
+  --pd-accent-ink: #0f0b2a;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 /* ---------- Base ---------- */

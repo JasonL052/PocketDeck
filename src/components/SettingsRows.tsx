@@ -43,3 +43,38 @@ export function ActionRow({ label, onClick, destructive, disabled }: { label: st
     </button>
   )
 }
+
+/** Row with a segmented control (e.g. Auto / Light / Dark). */
+export function SegmentedRow<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  onChange: (v: T) => void
+}) {
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5 text-[15px]">
+      <span className="text-ink">{label}</span>
+      <div role="radiogroup" aria-label={label} className="flex rounded-lg bg-surface-2 p-0.5">
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={value === o.value}
+            onClick={() => onChange(o.value)}
+            className={`rounded-md px-3 py-1 text-[14px] font-medium ${
+              value === o.value ? 'bg-surface text-ink shadow-sm' : 'text-ink-2'
+            }`}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}

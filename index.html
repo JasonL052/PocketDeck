@@ -18,6 +18,13 @@
     <meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)" />
     <meta name="theme-color" content="#f4f5f9" media="(prefers-color-scheme: light)" />
     <meta name="color-scheme" content="dark light" />
+    <!-- Apply a forced theme before first paint (no flash). Mirrors lib/theme.ts. -->
+    <script>
+      try {
+        var t = localStorage.getItem('pd-theme')
+        if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t
+      } catch (e) {}
+    </script>
 
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon-180.png" sizes="180x180" />

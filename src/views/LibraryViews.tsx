@@ -8,7 +8,7 @@ import { InstallHint } from '../components/InstallHint'
 import { PageHeader } from '../components/PageHeader'
 import { TrackList } from '../components/TrackList'
 import { VirtualList } from '../components/VirtualList'
-import { artistIdOf, tracksFor, useLibrary, type Track } from '../lib/library'
+import { primaryArtistId, tracksFor, useLibrary, type Track } from '../lib/library'
 import { href } from '../lib/router'
 import { compareText, formatDuration, plural, sortKey } from '../lib/text'
 
@@ -167,7 +167,7 @@ export function AlbumDetailView({ id }: { id: string }) {
         <Artwork artId={album.artId} variant="full" className="size-60 shadow-xl shadow-black/25 md:size-52" rounded="rounded-xl" iconSize={48} />
         <div className="min-w-0 md:flex-1">
           <h1 className="font-display text-[24px] leading-tight font-bold tracking-tight md:text-3xl">{album.title}</h1>
-          <a href={href(`/artists/${encodeURIComponent(artistIdOf(album.artist))}`)} className="mt-1 block text-[19px] text-accent">
+          <a href={href(`/artists/${encodeURIComponent(primaryArtistId(album.artist))}`)} className="mt-1 block text-[19px] text-accent">
             {album.artist}
           </a>
           {meta && <p className="mt-1 text-[13px] text-ink-3 uppercase">{meta}</p>}

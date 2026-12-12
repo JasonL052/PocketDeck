@@ -118,6 +118,25 @@ export function albumIdOf(t: Track) {
   return `${normalize(albumArtistOf(t))}|${normalize(t.album || UNKNOWN_ALBUM)}`
 }
 
+/**
+ * Split a collaboration credit into its artists: "Jay Chou, A-Mei Chang" → both. Splits on
+ * commas, semicolons, "feat./ft./featuring", " / " and Chinese 、，；. Does NOT split on "&" or
+ * "and" (Simon & Garfunkel, Mumford & Sons) or "Tyler, The Creator"-style names.
+ */
+export function splitArtists(name: string): string[] {
+  const parts = name
+    .split(/\s*(?:[,;、，；]|\s\/\s|\s(?:feat\.?|ft\.?|featuring)\s)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (parts.length < 2 || parts.slice(1).some((p) => /^the\s/i.test(p))) return [name.trim() || name]
+  return parts
+}
+
+/** Id of the first-listed artist: where "Go to Artist" should lead for a collaboration. */
+export function primaryArtistId(name: string) {
+  return artistIdOf(splitArtists(name)[0] ?? name)
+}
+
 export function artistIdOf(name: string) {
   return normalize(name) || 'unknown'
 }
@@ -163,23 +182,32 @@ function derive(tracks: Track[], playlists: Playlist[]): Omit<LibraryState, 'loa
     return ar
   }
   for (const a of albums) {
-    const ar = ensureArtist(a.artist)
-    ar.albumIds.push(a.id)
-    ar.artId ??= a.artId
+    // A collaboration album ("Jay Chou, A-Mei Chang") is listed under each artist.
+    for (const name of a.artist === VARIOUS_ARTISTS ? [a.artist] : splitArtists(a.artist)) {
+      const ar = ensureArtist(name)
+      ar.albumIds.push(a.id)
+      ar.artId ??= a.artId
+    }
   }
   for (const t of sorted) {
-    // Songs show under the album artist and, if different, under the track artist too.
-    ensureArtist(albumArtistOf(t)).trackIds.push(t.id)
-    const own = t.artist || UNKNOWN_ARTIST
-    if (artistIdOf(own) !== artistIdOf(albumArtistOf(t)) && own !== VARIOUS_ARTISTS) {
-      const ar = artistMap.get(artistIdOf(own))
-      if (ar) ar.trackIds.push(t.id)
+    // A song counts once for every artist credited on it (album artist and track artist).
+    const credited = new Set<string>()
+    for (const credit of [albumArtistOf(t), t.artist || UNKNOWN_ARTIST]) {
+      if (credit === VARIOUS_ARTISTS) continue
+      for (const name of splitArtists(credit)) {
+        const ar = ensureArtist(name)
+        if (credited.has(ar.id)) continue
+        credited.add(ar.id)
+        ar.trackIds.push(t.id)
+      }
     }
+    if (!credited.size) ensureArtist(albumArtistOf(t)).trackIds.push(t.id)
   }
   for (const ar of artistMap.values()) {
     ar.albumIds.sort((x, y) => (albumMap.get(y)?.year ?? 0) - (albumMap.get(x)?.year ?? 0))
   }
-  const artists = [...artistMap.values()].sort((a, b) => compareText(a.sort, b.sort))
+  // Most songs first; ties alphabetical.
+  const artists = [...artistMap.values()].sort((a, b) => b.trackIds.length - a.trackIds.length || compareText(a.sort, b.sort))
 
   return {
     tracks: sorted,

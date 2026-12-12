@@ -3,7 +3,7 @@ import {
   addToPlaylist,
   albumIdOf,
   albumArtistOf,
-  artistIdOf,
+  primaryArtistId,
   createPlaylist,
   deleteTracks,
   removeFromPlaylist,
@@ -92,7 +92,7 @@ function TrackActions({ sheet }: { sheet: Extract<Sheet, { kind: 'track' }> }) {
         )}
         <Item icon="playlists" label="Add to Playlist…" onClick={() => openSheet({ kind: 'addToPlaylist', trackIds: [t.id] })} />
         {ctx.kind !== 'album' && <Item icon="albums" label="Go to Album" onClick={() => go(`/albums/${encodeURIComponent(albumId)}`)} />}
-        <Item icon="artists" label="Go to Artist" onClick={() => go(`/artists/${encodeURIComponent(artistIdOf(artistName))}`)} />
+        <Item icon="artists" label="Go to Artist" onClick={() => go(`/artists/${encodeURIComponent(primaryArtistId(artistName))}`)} />
         {ctx.kind === 'playlist' && (
           <Item
             icon="close"

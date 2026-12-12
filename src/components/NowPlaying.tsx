@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react'
 import { useArtUrl } from '../lib/artwork'
-import { albumArtistOf, albumIdOf, artistIdOf, useLibrary } from '../lib/library'
+import { albumArtistOf, albumIdOf, primaryArtistId, useLibrary } from '../lib/library'
 import { isIOS } from '../lib/platform'
 import { canPickOutput, jumpTo, pickOutput, setAutoplay, usePlayer } from '../lib/player'
 import { navigate } from '../lib/router'
@@ -147,7 +147,7 @@ export function NowPlaying() {
   }
   const goArtist = () => {
     closeNowPlaying()
-    navigate(`/artists/${encodeURIComponent(artistIdOf(albumArtistOf(t)))}`)
+    navigate(`/artists/${encodeURIComponent(primaryArtistId(albumArtistOf(t)))}`)
   }
 
   return (

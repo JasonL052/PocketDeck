@@ -16,7 +16,7 @@
  */
 import { loadArtUrl } from './artwork'
 import { kvGet, kvSet } from './db'
-import { artistIdOf, getAudioBlob, library, updateTrack, type Track } from './library'
+import { getAudioBlob, library, primaryArtistId, updateTrack, type Track } from './library'
 import { createStore, useStore } from './store'
 
 export type RepeatMode = 'off' | 'all' | 'one'
@@ -206,13 +206,13 @@ const RECENT_MS = 3 * 60 * 60 * 1000
 export function pickAutoplay(queue: string[], tracks: Track[], n = AUTOPLAY_BATCH, now = Date.now()): string[] {
   const byId = new Map(tracks.map((t) => [t.id, t]))
   const seeds = queue.slice(-10).map((id) => byId.get(id)).filter((t): t is Track => !!t)
-  const artists = new Set(seeds.map((t) => artistIdOf(t.artist || t.albumArtist)))
+  const artists = new Set(seeds.map((t) => primaryArtistId(t.artist || t.albumArtist)))
   const genres = new Set(seeds.map((t) => t.genre?.toLowerCase()).filter(Boolean))
   const recentQueue = new Set(queue.slice(-200))
   const playable = tracks.filter((t) => t.playable)
   const fresh = (t: Track) => !recentQueue.has(t.id) && !(t.lastPlayedAt && now - t.lastPlayedAt < RECENT_MS)
   const score = (t: Track) =>
-    (artists.has(artistIdOf(t.artist || t.albumArtist)) ? 2 : 0) + (t.genre && genres.has(t.genre.toLowerCase()) ? 1 : 0)
+    (artists.has(primaryArtistId(t.artist || t.albumArtist)) ? 2 : 0) + (t.genre && genres.has(t.genre.toLowerCase()) ? 1 : 0)
   const pool = playable.filter(fresh)
   if (pool.length) {
     return pool

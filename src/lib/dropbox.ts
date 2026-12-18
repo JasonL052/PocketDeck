@@ -96,9 +96,15 @@ export async function setAppKey(key: string) {
   dropbox.set({ appKey })
 }
 
-export async function connectDropbox() {
+/**
+ * Sign-in step 1. Returns the Dropbox page to open. There is deliberately NO redirect_uri:
+ * Dropbox then shows an access code to paste back into the app. A redirect would leave the
+ * installed app, and on iPhone/Mac the page it returns to can have separate storage from the
+ * installed app, so the sign-in never completes there.
+ */
+export async function beginDropboxSignIn(): Promise<string> {
   const { appKey } = dropbox.get()
-  if (!appKey) return
+  if (!appKey) throw new Error('Enter your Dropbox App key first.')
   const verifier = randomString(64)
   const state = randomString(16)
   const challenge = base64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
@@ -106,13 +112,33 @@ export async function connectDropbox() {
   const params = new URLSearchParams({
     client_id: appKey,
     response_type: 'code',
-    redirect_uri: redirectUri(),
     code_challenge: challenge,
     code_challenge_method: 'S256',
     token_access_type: 'offline',
     state,
   })
-  location.assign(`${AUTH_URL}?${params}`)
+  return `${AUTH_URL}?${params}`
+}
+
+/** Sign-in step 2: exchange the pasted code for long-lived access. */
+export async function finishDropboxSignIn(rawCode: string): Promise<void> {
+  const code = rawCode.replace(/\s+/g, '')
+  if (!code) throw new Error('Paste the code Dropbox showed you.')
+  const pkce = await kvGet<{ verifier: string; state: string } | null>(K.pkce)
+  if (!pkce) throw new Error('Start again: tap Connect Dropbox first.')
+  try {
+    await tokenRequest({
+      grant_type: 'authorization_code',
+      code,
+      client_id: dropbox.get().appKey,
+      code_verifier: pkce.verifier,
+    })
+  } catch (e) {
+    if ((e as { code?: unknown }).code === 'invalid_grant') throw new Error('That code didn’t work or has expired. Tap Connect Dropbox to get a new one.')
+    throw e
+  }
+  await kvSet(K.pkce, null)
+  dropbox.set({ connected: true, error: null })
 }
 
 export async function disconnectDropbox() {
@@ -391,11 +417,14 @@ export async function checkDropbox(): Promise<string> {
 
 /** Load settings and finish a sign-in redirect. Checking only happens on "Check Now". */
 export async function initDropbox() {
+  // A failed read (iOS can drop its IndexedDB connection) must never leave Settings without
+  // the Dropbox section, so fall back to "not set up" and still mark ready.
+  const safe = <T,>(p: Promise<T | undefined>) => p.catch(() => undefined)
   const [appKey, auth, lastCheck] = await Promise.all([
-    kvGet<string>(K.appKey),
-    kvGet<Auth | null>(K.auth),
-    kvGet<number>(K.lastCheck),
+    safe(kvGet<string>(K.appKey)),
+    safe(kvGet<Auth | null>(K.auth)),
+    safe(kvGet<number>(K.lastCheck)),
   ])
   dropbox.set({ ready: true, appKey: appKey ?? '', connected: !!auth?.refreshToken, lastCheck: lastCheck ?? null })
-  await handleRedirect()
+  await handleRedirect().catch(() => undefined)
 }

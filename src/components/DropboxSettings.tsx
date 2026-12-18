@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useOnline } from '../lib/diagnostics'
 import {
+  beginDropboxSignIn,
   checkDropbox,
-  connectDropbox,
   disconnectDropbox,
-  redirectUri,
+  finishDropboxSignIn,
+  initDropbox,
   setAppKey,
   useDropbox,
 } from '../lib/dropbox'
@@ -21,8 +23,37 @@ export function DropboxSettings() {
   const lastResult = useDropbox((s) => s.lastResult)
   const error = useDropbox((s) => s.error)
   const online = useOnline()
+  // Sign-in is two steps: open Dropbox and tap Allow, then paste the code it shows.
+  const [signIn, setSignIn] = useState<{ url: string; code: string; busy: boolean } | null>(null)
 
-  if (!ready) return null
+  if (!ready) {
+    // Never leave the section missing: if startup couldn't read settings, let the user retry.
+    return (
+      <Section title="Dropbox Folder">
+        <ActionRow label="Load Dropbox Settings" onClick={() => void initDropbox()} />
+      </Section>
+    )
+  }
+
+  const startSignIn = async () => {
+    try {
+      setSignIn({ url: await beginDropboxSignIn(), code: '', busy: false })
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : 'Couldn’t start Dropbox sign-in', 4000)
+    }
+  }
+  const finishSignIn = async () => {
+    if (!signIn) return
+    setSignIn({ ...signIn, busy: true })
+    try {
+      await finishDropboxSignIn(signIn.code)
+      setSignIn(null)
+      showToast('Dropbox connected. Tap Check Now to import your folder.', 3500)
+    } catch (e) {
+      setSignIn((s) => s && { ...s, busy: false })
+      showToast(e instanceof Error ? e.message : 'Dropbox sign-in failed', 4500)
+    }
+  }
 
   const editKey = async () => {
     const v = await promptText({ title: 'Dropbox App Key', placeholder: 'Paste the App key', initial: appKey, confirmLabel: 'Save' })
@@ -35,20 +66,52 @@ export function DropboxSettings() {
         title="Dropbox Folder"
         footer={
           appKey ? (
-            'Connect once on each device. iPhone and Mac keep separate libraries, and each one imports from the same folder.'
+            signIn
+              ? 'Dropbox will show a short code after you tap Allow. Copy it, come back here and paste it in.'
+              : 'Connect once on each device. iPhone and Mac keep separate libraries, and each one imports from the same folder.'
           ) : (
             <>
               Put music (and Exportify’s spotify_playlists.zip) in a Dropbox folder and import it on any device
               with one tap. One-time setup: create an app at dropbox.com/developers with “App folder” access and the
-              files.content.read permission, add the redirect address above, then paste its App key here.
+              files.content.read permission, then paste its App key here.
             </>
           )
         }
       >
-        <Row label="Redirect address" value={<span className="select-all text-[13px] break-all">{redirectUri()}</span>} />
         {appKey ? (
           <>
-            <ActionRow label="Connect Dropbox" disabled={!online} onClick={() => void connectDropbox()} />
+            {signIn ? (
+              <>
+                <a
+                  href={signIn.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-11 items-center px-4 py-2.5 text-[15px] font-medium text-accent hover:bg-surface-2"
+                >
+                  1. Open Dropbox and tap Allow
+                </a>
+                <div className="flex min-h-11 items-center gap-3 px-4 py-2">
+                  <span className="shrink-0 text-[15px]">2. Code</span>
+                  <input
+                    value={signIn.code}
+                    onChange={(e) => setSignIn({ ...signIn, code: e.target.value })}
+                    placeholder="Paste the code here"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className="min-w-0 flex-1 bg-transparent text-right text-[16px] outline-none placeholder:text-ink-3"
+                  />
+                </div>
+                <ActionRow
+                  label={signIn.busy ? 'Connecting…' : 'Finish Connecting'}
+                  disabled={signIn.busy || !signIn.code.trim() || !online}
+                  onClick={() => void finishSignIn()}
+                />
+                <ActionRow label="Cancel" onClick={() => setSignIn(null)} />
+              </>
+            ) : (
+              <ActionRow label="Connect Dropbox" disabled={!online} onClick={() => void startSignIn()} />
+            )}
             <ActionRow label="Change App Key…" onClick={editKey} />
           </>
         ) : (

@@ -71,7 +71,10 @@ src/lib/
                       Import matches by ID, newest `updatedAt` wins (older never overwrites), so
                       resolveWanted/deleteTracks must NOT bump `updatedAt` (only real user edits do)
   dropbox.ts          Dropbox app-folder import: PKCE sign-in from the PWA (offline refresh
-                      token, no backend). Only on "Check Now" (owner's choice: no auto checks):
+                      token, no backend). Sign-in is NO-REDIRECT: Dropbox shows a code the user
+                      pastes into Settings. Never navigate the installed app to Dropbox and back:
+                      on iOS/Mac the return page can have separate storage, so it never completes.
+                      initDropbox always sets `ready` (kv read failures fall back to defaults). Only on "Check Now" (owner's choice: no auto checks):
                       3 parallel downloads feed one importer run (≤4 waiting, bounds memory);
                       then .csv/.zip → quiet playlist import.
                       `dropbox.seen` (file id → rev) in `kv`; same name+size already local = no download
